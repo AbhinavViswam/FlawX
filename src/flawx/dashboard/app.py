@@ -19,17 +19,20 @@ import secrets
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Annotated
 from urllib.parse import parse_qs
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
 from flawx import __version__
-from flawx.models import Severity
+from flawx.core.scoring import risk_score
+from flawx.dashboard.filters import FindingFilter, options_for
+from flawx.models import Scan, Severity
 from flawx.report.html import CSP as REPORT_CSP
-from flawx.report.html import render_html
+from flawx.report.html import format_location, is_safe_link, render_html
 from flawx.storage.db import Store, default_db_path
 
 DEFAULT_PORT = 7878
@@ -121,13 +124,62 @@ def create_app(
         )
         return HTMLResponse(html)
 
-    @app.get("/scans/{scan_id}/report", response_class=HTMLResponse)
-    def report(scan_id: str) -> HTMLResponse:
+    def render(template: str, **context: object) -> HTMLResponse:
+        html = _templates.get_template(template).render(
+            version=__version__, db_path=str(database), csrf_token=csrf_token, **context
+        )
+        return HTMLResponse(html)
+
+    def load_scan(scan_id: str) -> Scan:
         with store() as db:
             scan = db.get_scan(scan_id)
         if scan is None:
             raise HTTPException(status_code=404, detail="Scan not found")
-        response = HTMLResponse(render_html(scan))
+        return scan
+
+    @app.get("/scans/{scan_id}", response_class=HTMLResponse)
+    def scan_detail(
+        scan_id: str,
+        severity: Annotated[list[str], Query()] = [],  # noqa: B006 (FastAPI query default)
+        category: Annotated[list[str], Query()] = [],  # noqa: B006
+        source: Annotated[list[str], Query()] = [],  # noqa: B006
+        status: Annotated[list[str], Query()] = [],  # noqa: B006
+        q: str | None = None,
+    ) -> HTMLResponse:
+        scan = load_scan(scan_id)
+        selected = FindingFilter.from_params(severity, category, source, status, q)
+        shown = selected.apply(scan.findings)
+        return render(
+            "scan.html.j2",
+            scan=scan,
+            findings=[(f, format_location(f.location), risk_score(f)) for f in shown],
+            options=options_for(scan.findings),
+            selected=selected,
+            severities=list(Severity),
+            duration_s=(scan.finished_at - scan.started_at).total_seconds(),
+        )
+
+    @app.get("/scans/{scan_id}/findings/{fingerprint}", response_class=HTMLResponse)
+    def finding_detail(scan_id: str, fingerprint: str) -> HTMLResponse:
+        scan = load_scan(scan_id)
+        finding = next((f for f in scan.findings if f.fingerprint == fingerprint), None)
+        if finding is None:
+            raise HTTPException(status_code=404, detail="Finding not found in this scan")
+        with store() as db:
+            history = db.finding_history(fingerprint)
+        return render(
+            "finding.html.j2",
+            scan=scan,
+            f=finding,
+            location=format_location(finding.location),
+            risk=risk_score(finding),
+            links=[(ref, is_safe_link(ref)) for ref in finding.references],
+            history=history,
+        )
+
+    @app.get("/scans/{scan_id}/report", response_class=HTMLResponse)
+    def report(scan_id: str) -> HTMLResponse:
+        response = HTMLResponse(render_html(load_scan(scan_id)))
         response.headers["Content-Security-Policy"] = REPORT_CSP
         return response
 

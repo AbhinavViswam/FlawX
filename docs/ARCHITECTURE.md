@@ -143,7 +143,10 @@ allows only `127.0.0.1:<port>` and `localhost:<port>` (blocks DNS rebinding); a 
 required on every non-GET (header `X-FlawX-Token` or form field `csrf_token`), and a foreign
 `Origin` is refused; strict CSP and security headers; no API docs routes. The SQLite `Store` is
 opened per request. Pages so far: `/` (history, `?target=` filter), `/scans/{id}/report` (the
-stored scan rendered by `report/html`) and `/healthz`.
+stored scan rendered by `report/html`) and `/healthz`. FX-031 added `/scans/{id}` (findings table with GET-form
+filters: severity, category, tool, status and text search; OR within a field, AND across fields;
+`dashboard/filters.py`) and `/scans/{id}/findings/{fingerprint}` (full detail plus "seen in N
+scans" through `Store.finding_history`).
 
 ## Safety guard (ADR-006)
 A gated unit runs only if the target host resolves to loopback/private ranges **or** the domain is

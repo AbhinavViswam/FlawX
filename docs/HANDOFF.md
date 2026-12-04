@@ -508,3 +508,31 @@ form-handling task should either keep that approach or ask the human to install 
 for now.
 **Next:** FX-031 (scan detail + finding detail + filters), then FX-034 (start a scan from the
 UI, which needs HTMX from the human).
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-031
+**Done:**
+- `dashboard/filters.py`: `FindingFilter` (severity/category/source/status/text; OR within a
+  field, AND across fields; unknown values are ignored; the query is capped at 200 chars) and
+  `options_for` (only values present in the scan).
+- `dashboard/app.py`:
+  - `/scans/{id}`: header, counts, a GET filter form (no JS), findings table (worst first, risk
+    score, ignored/fixed rows dimmed), coverage.
+  - `/scans/{id}/findings/{fingerprint}`: description, evidence, fix, metadata, CWE links (only
+    http(s) references become links) and "Seen in N scans".
+  - The history rows now link to the scan page; "Report" still opens the full HTML report.
+- `storage/db.py`: a read-only `Store.finding_history(fingerprint)` → `FindingSighting` (no schema
+  change).
+- Templates `scan.html.j2` and `finding.html.j2`, plus CSS additions.
+- Tests: `test_dashboard_filters.py` (5) and 6 more page tests in `test_dashboard.py`
+  (filters, 404s, history order, escaping).
+**In progress / unfinished:** FX-032 (triage POSTs; the CSRF middleware is ready), FX-033
+(trend), FX-034 (start scans from the UI, which needs HTMX from the human).
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (419 passed, 6 skipped). Live check on
+a real demo scan: all 49; critical 4 of 49; "lodash" 6 of 49; the finding page renders and shows
+no secrets.
+**New deps / pinned tool versions:** none.
+**Gotchas:** The TASKS M2 table has no Owner column, so the owner goes in the Status cell.
+**Next:** FX-034 (Scan button + live progress). Before starting, ask the human to download
+HTMX (htmx.min.js, a pinned version from the official release) into
+`src/flawx/dashboard/static/`. Alternatively, FX-032 triage needs no download, but it depends on
+FX-050 (baseline/.flawxignore).

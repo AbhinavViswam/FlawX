@@ -22,7 +22,7 @@
         <span class="total">{{ s.finding_count }}</span>
         {% for sev in severities %}{% set n = s.summary.get(sev, 0) %}{% if n %}<span class="sev sev-{{ sev.value }}" title="{{ sev.value }}">{{ n }} {{ sev.value }}</span>{% endif %}{% endfor %}
       </td>
-      <td><a class="button" href="/scans/{{ s.id|urlencode }}/report">Open report</a></td>
+      <td class="nowrap"><a class="button" href="/scans/{{ s.id|urlencode }}">Open</a> <a href="/scans/{{ s.id|urlencode }}/report">Report</a></td>
     </tr>
   {% endfor %}
   </tbody>

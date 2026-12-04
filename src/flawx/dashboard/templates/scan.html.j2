@@ -1,0 +1,89 @@
+{% extends "base.html.j2" %}
+{% block title %}FlawX: scan {{ scan.started_at.strftime("%Y-%m-%d %H:%M") }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">History</a> › Scan</p>
+<header class="scan-head">
+  <span class="grade grade-lg grade-{{ scan.grade.value }}">{{ scan.grade.value }}</span>
+  <div>
+    <h1>{% for t in scan.targets %}<code>{{ t }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</h1>
+    <div class="muted">
+      {{ scan.started_at.strftime("%Y-%m-%d %H:%M") }} UTC · {{ scan.profile.value }} profile ·
+      {{ "%.1f"|format(duration_s) }} s · FlawX {{ scan.flawx_version }}
+    </div>
+    <div class="counts">
+      {% for sev in severities %}<span class="sev sev-{{ sev.value }}">{{ scan.summary.get(sev, 0) }} {{ sev.value }}</span>{% endfor %}
+      <a class="button secondary" href="/scans/{{ scan.id|urlencode }}/report">Full report</a>
+    </div>
+  </div>
+</header>
+
+<form class="filters" method="get" action="/scans/{{ scan.id|urlencode }}">
+  <fieldset>
+    <legend>Severity</legend>
+    {% for sev in options.severities %}
+    <label><input type="checkbox" name="severity" value="{{ sev.value }}"{% if sev in selected.severity %} checked{% endif %}> {{ sev.value }}</label>
+    {% endfor %}
+  </fieldset>
+  <fieldset>
+    <legend>Category</legend>
+    <select name="category" multiple size="{{ [options.categories|length, 4]|min or 1 }}">
+      {% for c in options.categories %}<option value="{{ c.value }}"{% if c in selected.category %} selected{% endif %}>{{ c.value }}</option>{% endfor %}
+    </select>
+  </fieldset>
+  <fieldset>
+    <legend>Tool</legend>
+    {% for s in options.sources %}
+    <label><input type="checkbox" name="source" value="{{ s }}"{% if s in selected.source %} checked{% endif %}> {{ s }}</label>
+    {% endfor %}
+  </fieldset>
+  <fieldset>
+    <legend>Status</legend>
+    {% for s in options.statuses %}
+    <label><input type="checkbox" name="status" value="{{ s.value }}"{% if s in selected.status %} checked{% endif %}> {{ s.value }}</label>
+    {% endfor %}
+  </fieldset>
+  <fieldset class="grow">
+    <legend>Search</legend>
+    <input type="search" name="q" value="{{ selected.query }}" placeholder="rule, title, file, package...">
+  </fieldset>
+  <div class="actions">
+    <button type="submit" class="button">Filter</button>
+    {% if selected.active %}<a href="/scans/{{ scan.id|urlencode }}">Clear</a>{% endif %}
+  </div>
+</form>
+
+<h2>Findings <span class="muted">({{ findings|length }}{% if selected.active %} of {{ scan.findings|length }}{% endif %})</span></h2>
+{% if findings %}
+<table class="findings">
+  <thead><tr><th>Severity</th><th>Finding</th><th>Location</th><th>Tool</th><th>Risk</th></tr></thead>
+  <tbody>
+  {% for f, location, risk in findings %}
+    <tr class="status-{{ f.status.value }}">
+      <td><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span></td>
+      <td>
+        <a href="/scans/{{ scan.id|urlencode }}/findings/{{ f.fingerprint }}">{{ f.title }}</a>
+        <div class="rule">{{ f.rule_id }}{% if f.tool_rule_id and f.tool_rule_id != f.rule_id %} · {{ f.tool_rule_id }}{% endif %}{% if f.status.value != "new" %} · {{ f.status.value }}{% endif %}</div>
+      </td>
+      <td><code>{{ location }}</code></td>
+      <td>{{ f.sources|join(", ") }}</td>
+      <td>{{ risk }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">{% if selected.active %}No findings match these filters.{% else %}No findings in this scan.{% endif %}</p>
+{% endif %}
+
+<h2>Coverage</h2>
+<table class="findings">
+  <thead><tr><th>Unit</th><th>Status</th><th>Time</th><th>Note</th></tr></thead>
+  <tbody>
+  {% for c in scan.coverage %}
+    <tr><td>{{ c.unit }}</td><td class="st-{{ c.status.value }}">{{ c.status.value }}</td><td>{{ "%.1f"|format(c.duration_s) }} s</td><td>{{ c.note }}</td></tr>
+  {% else %}
+    <tr><td colspan="4">No units were run.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

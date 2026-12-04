@@ -1,0 +1,45 @@
+{% extends "base.html.j2" %}
+{% block title %}FlawX: {{ f.title }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">History</a> › <a href="/scans/{{ scan.id|urlencode }}">Scan {{ scan.started_at.strftime("%Y-%m-%d %H:%M") }}</a> › Finding</p>
+<h1><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span> {{ f.title }}</h1>
+<p class="loc"><code>{{ location }}</code></p>
+
+<section class="card">
+  <h2>What it is</h2>
+  <p>{{ f.description }}</p>
+  {% if f.evidence %}<h3>Evidence</h3><pre>{{ f.evidence }}</pre>{% endif %}
+  <h2>How to fix it</h2>
+  <p>{{ f.remediation }}</p>
+</section>
+
+<section class="card">
+  <dl>
+    <dt>Rule</dt><dd>{{ f.rule_id }}{% if f.tool_rule_id %} ({{ f.tool_rule_id }}){% endif %}</dd>
+    <dt>Found by</dt><dd>{{ f.sources|join(", ") }}</dd>
+    <dt>Confidence</dt><dd>{{ f.confidence.value }} · risk {{ risk }}</dd>
+    <dt>Category</dt><dd>{{ f.category.value }}</dd>
+    <dt>Status</dt><dd>{{ f.status.value }}</dd>
+    {% if f.cwe %}<dt>CWE</dt><dd>{% for c in f.cwe %}<a href="https://cwe.mitre.org/data/definitions/{{ c }}.html" rel="noopener noreferrer">CWE-{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+    {% if f.owasp %}<dt>OWASP</dt><dd>{{ f.owasp|join(", ") }}</dd>{% endif %}
+    {% if links %}<dt>References</dt><dd>{% for url, safe in links %}{% if safe %}<a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a>{% else %}{{ url }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
+    <dt>Fingerprint</dt><dd><code>{{ f.fingerprint }}</code></dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Seen in {{ history|length }} scan{% if history|length != 1 %}s{% endif %}</h2>
+  <table class="findings">
+    <thead><tr><th>When (UTC)</th><th>Grade</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr{% if h.scan_id == scan.id %} class="current"{% endif %}>
+        <td><a href="/scans/{{ h.scan_id|urlencode }}">{{ h.started_at.strftime("%Y-%m-%d %H:%M") }}</a>{% if h.scan_id == scan.id %} (this scan){% endif %}</td>
+        <td><span class="grade grade-{{ h.grade.value }}">{{ h.grade.value }}</span></td>
+        <td>{{ h.status.value }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

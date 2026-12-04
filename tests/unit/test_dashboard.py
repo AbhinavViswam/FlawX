@@ -192,3 +192,90 @@ def test_cli_ui_starts_server_on_localhost(tmp_path: Path, monkeypatch: pytest.M
 def test_cli_ui_help_lists_options() -> None:
     result = CliRunner().invoke(cli.app, ["ui", "--help"])
     assert "--port" in result.output and "--no-browser" in result.output
+
+
+# ---------------------------------------------------------------- FX-031 scan + finding pages
+
+
+def saved_scan(db: Path) -> Scan:
+    findings = [
+        make_finding("FX-JS-003", Severity.CRITICAL, path="src/tools.js", cwe=78),
+        make_finding("FX-JS-001", Severity.HIGH, path="src/db.js"),
+        make_finding("FX-JS-099", Severity.LOW, path="src/log.js", cwe=200),
+    ]
+    scan = make_scan(T0, "C:/work/app", Grade.F).model_copy(
+        update={
+            "findings": findings,
+            "summary": {Severity.CRITICAL: 1, Severity.HIGH: 1, Severity.LOW: 1},
+        }
+    )
+    with Store(db) as store:
+        store.save_scan(scan)
+    return scan
+
+
+def test_dashboard_history_links_to_scan_page(db: Path) -> None:
+    scan = saved_scan(db)
+    assert f'href="/scans/{scan.id}"' in client_for(db).get("/").text
+
+
+def test_dashboard_scan_page_lists_findings_worst_first(db: Path) -> None:
+    scan = saved_scan(db)
+    text = client_for(db).get(f"/scans/{scan.id}").text
+    assert 'Findings <span class="muted">(3)' in text
+    assert text.index("FX-JS-003") < text.index("FX-JS-001") < text.index("FX-JS-099")
+    for f in scan.findings:
+        assert f"/scans/{scan.id}/findings/{f.fingerprint}" in text
+    assert 'value="critical"' in text and 'value="medium"' not in text  # only present severities
+    assert "Coverage" in text
+
+
+def test_dashboard_scan_page_filters(db: Path) -> None:
+    scan = saved_scan(db)
+    client = client_for(db)
+    text = client.get(f"/scans/{scan.id}", params={"severity": ["high", "low"]}).text
+    assert "(2 of 3)" in text
+    assert "FX-JS-003" not in text.split("<h2>Findings")[1].split("<h2>Coverage")[0]
+    assert 'value="high" checked' in text
+    searched = client.get(f"/scans/{scan.id}", params={"q": "log.js"}).text
+    assert "(1 of 3)" in searched and "Clear" in searched
+    none = client.get(f"/scans/{scan.id}", params={"q": "nothing-matches"}).text
+    assert "No findings match these filters." in none
+    assert client.get(f"/scans/{scan.id}", params={"severity": "bogus"}).status_code == 200
+
+
+def test_dashboard_scan_page_404(db: Path) -> None:
+    assert client_for(db).get("/scans/nope").status_code == 404
+
+
+def test_dashboard_finding_page_and_history(db: Path) -> None:
+    first = saved_scan(db)
+    second = make_scan(T0 + timedelta(days=1), "C:/work/app", Grade.C).model_copy(
+        update={"findings": [first.findings[1]]}
+    )
+    with Store(db) as store:
+        store.save_scan(second)
+    target = first.findings[1]
+    client = client_for(db)
+    text = client.get(f"/scans/{first.id}/findings/{target.fingerprint}").text
+    assert target.title in text
+    assert "How to fix it" in text and target.remediation in text
+    assert "https://cwe.mitre.org/data/definitions/89.html" in text
+    assert "Seen in 2 scans" in text
+    seen = text.split("Seen in 2 scans")[1]
+    assert seen.index(second.id) < seen.index(first.id)  # newest first
+    assert "(this scan)" in text
+    assert client.get(f"/scans/{first.id}/findings/{'0' * 64}").status_code == 404
+    assert client.get(f"/scans/nope/findings/{target.fingerprint}").status_code == 404
+
+
+def test_dashboard_finding_page_escapes_evidence(db: Path) -> None:
+    evil = make_finding("FX-JS-021", Severity.HIGH).model_copy(
+        update={"evidence": "<img src=x onerror=alert(1)>", "references": ["javascript:alert(1)"]}
+    )
+    scan = make_scan(T0, "C:/work/app", Grade.C).model_copy(update={"findings": [evil]})
+    with Store(db) as store:
+        store.save_scan(scan)
+    text = client_for(db).get(f"/scans/{scan.id}/findings/{evil.fingerprint}").text
+    assert "<img" not in text and "&lt;img" in text
+    assert 'href="javascript:' not in text

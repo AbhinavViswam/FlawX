@@ -41,7 +41,9 @@ to the local history in `~/.flawx/flawx.db` (`FLAWX_HOME` changes the folder) un
 flawx ui                     # opens http://127.0.0.1:7878 in your browser; Ctrl+C to stop
 flawx ui --port 8000 --no-browser
 ```
-Shows your scan history (everything `flawx scan` saved) and opens each scan's full report. It only
+Shows your scan history (everything `flawx scan` saved). Open a scan to filter its findings by
+severity, category, tool, status or text, open any finding for its details and fix, and see in
+which earlier scans it appeared. It only
 listens on 127.0.0.1, rejects other Host headers and needs a per-run token for any change.
 
 ## Use responsibly

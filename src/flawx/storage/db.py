@@ -91,6 +91,16 @@ class ScanSummary:
 
 
 @dataclass(frozen=True)
+class FindingSighting:
+    """One scan in which a finding (by fingerprint) was reported."""
+
+    scan_id: str
+    started_at: datetime
+    grade: Grade
+    status: FindingStatus
+
+
+@dataclass(frozen=True)
 class TriageEntry:
     fingerprint: str
     status: FindingStatus
@@ -254,6 +264,24 @@ class Store:
                 finding_count=row["finding_count"],
             )
             for row in self._conn.execute(query, params).fetchall()
+        ]
+
+    def finding_history(self, fingerprint: str, limit: int = 50) -> list[FindingSighting]:
+        """Scans that reported this fingerprint, newest first (read-only, no schema change)."""
+        rows = self._conn.execute(
+            "SELECT s.id, s.started_at, s.grade, f.status FROM findings f "
+            "JOIN scans s ON s.id = f.scan_id WHERE f.fingerprint = ? "
+            "ORDER BY s.started_at DESC, s.id LIMIT ?",
+            (fingerprint, limit),
+        )
+        return [
+            FindingSighting(
+                scan_id=r["id"],
+                started_at=parse_time(r["started_at"]),
+                grade=Grade(r["grade"]),
+                status=FindingStatus(r["status"]),
+            )
+            for r in rows
         ]
 
     def latest_scan(self, target: str | None = None) -> Scan | None:

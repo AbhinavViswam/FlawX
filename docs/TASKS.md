@@ -53,7 +53,7 @@ shared files can be done in parallel by different agents.
 | ID | Task | Deps | Status |
 |---|---|---|---|
 | FX-030 | FastAPI app, `flawx ui`, 127.0.0.1 only, per-run CSRF token | FX-016 | done (Claude (Opus 5.5) 2026-12-04) |
-| FX-031 | Scans list, scan detail, finding detail, filters (severity/category/tool/status) | FX-030 | todo |
+| FX-031 | Scans list, scan detail, finding detail, filters (severity/category/tool/status) | FX-030 | done (Claude (Opus 5.5) 2026-12-04) |
 | FX-032 | Triage: ignore (with reason + expiry), mark false positive → writes `.flawxignore` | FX-031, FX-050 | todo |
 | FX-033 | Trend chart across scans (inline SVG, no JS chart library) | FX-031 | todo |
 | FX-034 | Start a scan from the UI with live progress (HTMX polling) | FX-031 | todo |
