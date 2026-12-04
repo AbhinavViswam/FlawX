@@ -37,13 +37,14 @@ shared files can be done in parallel by different agents.
 | FX-017 | JSON + SARIF 2.1.0 output | FX-002 | report/json_out.py, report/sarif.py, tests | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-018 | HTML report (single file, no external assets, works offline) incl. coverage + "not covered" section | FX-015 | report/html.py, report/templates/**, tests | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-019 | Demo app `demo/vulnerable-express` with ≥1 instance of each Q-profile check + `expected-findings.json` | — | demo/** | done | Claude (Opus 5.5) 2026-12-04 |
-| FX-020 | `flawx scan <path>` end-to-end wiring + rich terminal summary + exit codes (`fail_on`) | FX-010..FX-018 | cli.py, tests/integration | todo | |
+| FX-020 | `flawx scan <path>` end-to-end wiring + rich terminal summary + exit codes (`fail_on`) | FX-010..FX-018 | cli.py, tests/integration | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-021 | Native project hygiene checks: FX-DEP-004, FX-DEP-005, FX-SEC-003, FX-NX-003 | FX-014 | checks/code/project_hygiene.py, tests | todo | |
 | FX-022 | Rule pack second batch: remaining S-profile FX-JS/FX-NX rules | FX-013 | rules/opengrep/** | todo | |
 | FX-023 | Validate SARIF output against the official 2.1.0 JSON schema in unit tests: vendor the schema in `tests/fixtures/sarif/` (check its license first) and add `jsonschema` as a dev dependency | FX-017 | tests/fixtures/sarif/**, tests/unit/test_report_json_sarif.py, pyproject.toml (dev deps) | todo | |
 | FX-024 | Ship `rules/opengrep/` inside the wheel (e.g. hatch `force-include` to `flawx/rules/opengrep`) and make `runners/opengrep.default_rules_dir()` find it when FlawX is pip-installed, not only from the source tree | FX-012 | pyproject.toml, runners/opengrep.py, tests | todo | |
 | FX-025 | Quick profile runs only high-confidence Opengrep rules (PLAN.md section 5), e.g. by filtering rule files on `metadata.confidence` into a temp config dir or a separate `quick` rule set | FX-014 | runners/opengrep.py, core/orchestrator.py (opengrep unit only), tests | todo | |
 | FX-026 | Gitleaks history scan when the target is a subfolder of a repo (`--log-opts -- <relpath>` + strip the prefix) and via Docker (git `safe.directory`) | FX-010 | runners/gitleaks.py, tests | todo | |
+| FX-027 | **Priority.** Redact secrets in Opengrep evidence: FX-JS-032 (and any `secrets`-category rule) stores the matched line with the secret in clear text (found by FX-020's integration test). Mask string literals with `core/redact.mask` before fingerprinting; update the demo's FX-JS-032 snippets/test and assert the absence in `tests/integration/test_scan_demo.py` | FX-012, FX-010 | parsers/opengrep.py, demo/vulnerable-express/expected-findings.json, tests | done | Claude (Opus 5.5) 2026-12-04 |
 
 **Acceptance criteria (M1 overall):** `flawx scan demo/vulnerable-express` finds every entry in
 `expected-findings.json` (integration test), produces HTML+JSON+SARIF, and the SARIF validates against the 2.1.0 schema.
@@ -51,7 +52,7 @@ shared files can be done in parallel by different agents.
 ## M2: Dashboard (v0.2)
 | ID | Task | Deps | Status |
 |---|---|---|---|
-| FX-030 | FastAPI app, `flawx ui`, 127.0.0.1 only, per-run CSRF token | FX-016 | todo |
+| FX-030 | FastAPI app, `flawx ui`, 127.0.0.1 only, per-run CSRF token | FX-016 | done (Claude (Opus 5.5) 2026-12-04) |
 | FX-031 | Scans list, scan detail, finding detail, filters (severity/category/tool/status) | FX-030 | todo |
 | FX-032 | Triage: ignore (with reason + expiry), mark false positive → writes `.flawxignore` | FX-031, FX-050 | todo |
 | FX-033 | Trend chart across scans (inline SVG, no JS chart library) | FX-031 | todo |

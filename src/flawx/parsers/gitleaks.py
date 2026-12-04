@@ -113,10 +113,10 @@ def _finding(record: Mapping[str, Any], *, history: bool) -> Finding:
         title = "Private key committed to the repository"
     elif history:
         rule_id, cwe = HISTORY_RULE, [798]
-        title = f"Secret in git history: {record.get('Description') or tool_rule}"
+        title = f"Secret in git history ({tool_rule})"
     else:
         rule_id, cwe = WORKING_TREE_RULE, [798]
-        title = f"Hard-coded secret: {record.get('Description') or tool_rule}"
+        title = f"Hard-coded secret ({tool_rule})"
 
     start = _int(record.get("StartLine"))
     end = _int(record.get("EndLine"))
@@ -154,6 +154,8 @@ def _finding(record: Mapping[str, Any], *, history: bool) -> Finding:
         )
 
     extra: dict[str, Any] = {"gitleaks_rule": tool_rule}
+    if record.get("Description"):
+        extra["gitleaks_description"] = str(record["Description"])
     if isinstance(record.get("Entropy"), int | float):
         extra["entropy"] = round(float(record["Entropy"]), 2)
     if history and record.get("Date"):

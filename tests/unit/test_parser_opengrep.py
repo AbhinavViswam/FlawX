@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -216,3 +217,78 @@ def test_runner_opengrep_real_tool_matches_fixture() -> None:
     expected = parse(load("findings.json")).findings
     assert result.status is CoverageStatus.RAN
     assert [f.fingerprint for f in result.findings] == [f.fingerprint for f in expected]
+
+
+# ---------------------------------------------------------------- secret redaction (FX-027)
+
+
+def secret_result(lines: str, metavars: dict[str, object] | None) -> str:
+    """One Opengrep result of a `secrets` rule, as real Opengrep 2.1.0 reports it."""
+    return json.dumps(
+        {
+            "version": "2.1.0",
+            "results": [
+                {
+                    "check_id": "rules.fx-js-032-hardcoded-secret",
+                    "path": "src/auth.js",
+                    "start": {"line": 9, "col": 3, "offset": 0},
+                    "end": {"line": 9, "col": 80, "offset": 80},
+                    "extra": {
+                        "message": "Hard-coded secret.",
+                        "lines": lines,
+                        "metavars": metavars or {},
+                        "severity": "ERROR",
+                        "metadata": {
+                            "flawx-check-id": "FX-JS-032",
+                            "flawx-category": "secrets",
+                            "cwe": ["CWE-798"],
+                            "owasp": ["A07:2021"],
+                            "confidence": "HIGH",
+                            "remediation": "Use an env var.",
+                        },
+                    },
+                }
+            ],
+            "errors": [],
+        }
+    )
+
+
+JWT_LINE = '  const token = jwt.sign(user, "flawx-demo-fake-jwt-secret", { expiresIn: "1h" });'
+
+
+def test_parser_opengrep_masks_captured_secret() -> None:
+    metavars = {
+        "$JWT": {"abstract_content": "jwt"},
+        "$SECRET": {"abstract_content": "flawx-demo-fake-jwt-secret"},
+    }
+    (finding,) = parse(secret_result(JWT_LINE, metavars)).findings
+    assert finding.category is Category.SECRETS
+    assert finding.evidence == 'const token = jwt.sign(user, "flaw****", { expiresIn: "1h" });'
+    assert "flawx-demo-fake-jwt-secret" not in finding.model_dump_json()
+
+
+def test_parser_opengrep_masks_all_long_literals_without_metavar() -> None:
+    (finding,) = parse(secret_result(JWT_LINE, None)).findings
+    assert finding.evidence == 'const token = jwt.sign(user, "flaw****", { expiresIn: "1h" });'
+    line = r"key = 'abc\'defghijk' + `template-secret-1`"  # escaped quote inside a literal
+    (other,) = parse(secret_result(line, None)).findings
+    assert other.evidence == r"key = 'abc\****' + `temp****`"  # mask keeps 4 chars
+
+
+def test_parser_opengrep_secret_fingerprint_depends_on_secret_not_raw_text() -> None:
+    def fingerprint(secret: str) -> str:
+        line = JWT_LINE.replace("flawx-demo-fake-jwt-secret", secret)
+        meta = {"$SECRET": {"abstract_content": secret}}
+        return parse(secret_result(line, meta)).findings[0].fingerprint
+
+    a = fingerprint("flawx-demo-fake-jwt-secret")
+    assert a == fingerprint("flawx-demo-fake-jwt-secret")
+    assert a != fingerprint("flawx-demo-other-secret-1")  # same masked text, other secret
+
+
+def test_parser_opengrep_non_secret_rules_keep_evidence() -> None:
+    data = json.loads(secret_result(JWT_LINE, None))
+    data["results"][0]["extra"]["metadata"]["flawx-category"] = "injection"
+    (finding,) = parse(json.dumps(data)).findings
+    assert "flawx-demo-fake-jwt-secret" in (finding.evidence or "")

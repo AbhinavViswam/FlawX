@@ -22,6 +22,28 @@ flawx ui                                    # local dashboard at http://127.0.0.
 
 First supported stack: **JavaScript/TypeScript** (Node, Express, Next.js, React).
 
+## Scanning a project (works now)
+```bash
+flawx doctor                                  # check that opengrep, gitleaks and trivy are found
+flawx scan ./my-app                           # standard profile, HTML + JSON reports in ./my-app/.flawx/
+flawx scan ./my-app -p quick -f sarif         # quick profile, SARIF for GitHub code scanning
+flawx scan ./my-app --fail-on critical        # CI: only fail on critical findings
+```
+Options: `--profile/-p quick|standard|deep`, `--config/-c FILE`, `--format/-f html|json|sarif`
+(repeatable), `--output/-o DIR`, `--fail-on SEVERITY`, `--url URL`, `--i-own-this`, `--no-save`.
+
+Exit codes: **0** no finding at or above `fail_on` (default `high`) · **1** there is one ·
+**2** error (bad path or config) or nothing was scanned (no tools found). Every scan is also saved
+to the local history in `~/.flawx/flawx.db` (`FLAWX_HOME` changes the folder) unless you pass `--no-save`.
+
+## Dashboard (works now)
+```bash
+flawx ui                     # opens http://127.0.0.1:7878 in your browser; Ctrl+C to stop
+flawx ui --port 8000 --no-browser
+```
+Shows your scan history (everything `flawx scan` saved) and opens each scan's full report. It only
+listens on 127.0.0.1, rejects other Host headers and needs a per-run token for any change.
+
 ## Use responsibly
 Only scan systems you own or have explicit permission to test. Active scans are restricted to
 local targets unless you confirm ownership.

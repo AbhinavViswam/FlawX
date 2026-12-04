@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{% block title %}FlawX{% endblock %}</title>
+<link rel="stylesheet" href="/static/flawx.css">
+</head>
+<body>
+<nav>
+  <a class="brand" href="/">FlawX</a>
+  <span class="muted">local dashboard · v{{ version }}</span>
+</nav>
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer class="muted">Runs only on this computer (127.0.0.1). History: <code>{{ db_path }}</code></footer>
+</body>
+</html>

@@ -1,0 +1,76 @@
+"""M1 acceptance (FX-020): `flawx scan demo/vulnerable-express` with the real tools.
+
+Needs opengrep, gitleaks and trivy on PATH (see AGENTS.md rule 10). Native-check entries in
+expected-findings.json (tool "native") belong to FX-021 and are not checked here.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from flawx.cli import app
+
+REPO = Path(__file__).resolve().parents[2]
+DEMO = REPO / "demo" / "vulnerable-express"
+TOOLS = ("opengrep", "gitleaks", "trivy")
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        any(shutil.which(t) is None for t in TOOLS), reason="opengrep/gitleaks/trivy not on PATH"
+    ),
+]
+
+
+def matches(finding: dict[str, Any], entry: dict[str, Any]) -> bool:
+    loc = finding["location"]
+    if finding["rule_id"] != entry["rule_id"] or loc.get("path") != entry["path"]:
+        return False
+    if "package" in entry:
+        return bool(
+            loc.get("package") == entry["package"] and loc.get("version") == entry["version"]
+        )
+    if entry["tool"] == "opengrep":
+        return entry["snippet"] in (finding.get("evidence") or "")
+    return True
+
+
+def test_scan_demo_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FLAWX_HOME", str(tmp_path / "home"))
+    out = tmp_path / "reports"
+    result = CliRunner().invoke(
+        app, ["scan", str(DEMO), "-o", str(out), "-f", "html", "-f", "json", "-f", "sarif"]
+    )
+    assert result.exit_code == 1, result.output  # the demo has high/critical findings
+    for name in ("flawx-report.html", "flawx-results.json", "flawx-results.sarif"):
+        assert (out / name).is_file()
+
+    scan = json.loads((out / "flawx-results.json").read_text(encoding="utf-8"))
+    assert scan["grade"] == "F"
+    assert {c["unit"]: c["status"] for c in scan["coverage"]} == {
+        "gitleaks": "ran",
+        "gitleaks-history": "skipped",
+        "trivy": "ran",
+        "opengrep": "ran",
+    }
+    expected = json.loads((DEMO / "expected-findings.json").read_text(encoding="utf-8"))
+    missing = [
+        e
+        for e in expected["expected"]
+        if e["mode"] == "code"
+        and e["tool"] in TOOLS
+        and not any(matches(f, e) for f in scan["findings"])
+    ]
+    assert missing == []
+    raw = (out / "flawx-results.json").read_text(encoding="utf-8")
+    assert "AKIAFLAWXDEMOK3Y7Q2Z" not in raw  # Gitleaks findings are redacted
+    assert "flawx-demo-fake-npm-token" not in raw  # Trivy Dockerfile findings are redacted
+    for secret in ("jwt", "session", "cookie"):  # Opengrep FX-JS-032 findings (FX-027)
+        assert f"flawx-demo-fake-{secret}-secret" not in raw
+    assert not (DEMO / ".flawx").exists()

@@ -91,3 +91,31 @@ exactly the saved order. Versions are tracked with `PRAGMA user_version`; migrat
 version than the code knows is refused untouched.
 Consequences: Query columns can drift from `data_json` only if someone writes rows outside `Store`,
 so don't. Renaming or removing a column needs a new migration and a new ADR.
+
+## ADR-012: `flawx scan` flags and exit codes
+Date: 2026-12-04 · Status: accepted · Author: Claude (Opus 5.5)
+Context: `flawx scan` is the main CLI contract and is used in CI.
+Decision: `flawx scan [PATH=.]` with `--url` (repeatable), `--profile/-p`, `--config/-c`,
+`--format/-f` (repeatable: html, json, sarif; markdown is accepted but skipped until FX-051),
+`--output/-o` (relative to PATH), `--fail-on`, `--i-own-this` and `--no-save`. Flags override
+flawx.yml. Exit codes: 0 = no active (new/existing) finding at or above `fail_on`; 1 = at least
+one; 2 = usage/config/path error **or nothing was scanned** (every unit skipped or failed), so CI
+never passes a scan that didn't happen. Reports go to `<output_dir>/flawx-report.html`,
+`flawx-results.json` and `flawx-results.sarif`. Scans are saved to `$FLAWX_HOME/flawx.db` unless
+`--no-save`.
+Consequences: Ignored (triaged) findings never fail a scan. Baseline status (FX-050) will make
+"existing" findings fail too, unless a later ADR adds `--new-only`.
+
+## ADR-013: `flawx ui` and dashboard security
+Date: 2026-12-04 · Status: accepted · Author: Claude (Opus 5.5)
+Context: The dashboard is a web server on the user's machine. Any web page the user visits could
+try to reach it (CSRF, DNS rebinding), and it shows sensitive findings.
+Decision: `flawx ui [--port 7878] [--no-browser]` always binds `127.0.0.1`, with no host option.
+Requests must have Host `127.0.0.1:<port>` or `localhost:<port>` (else 400). Every non-GET needs
+the random per-run token (`X-FlawX-Token` header or `csrf_token` form field), and a foreign
+`Origin` is refused (403). Responses carry a strict CSP (`default-src 'self'`,
+`frame-ancestors 'none'`), nosniff, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and
+no-store. OpenAPI/docs routes are disabled. Templates autoescape; no third-party JS until HTMX is
+vendored (FX-034).
+Consequences: Remote access to the dashboard is impossible by design. Users who want that must
+use their own tunnel, which is not supported.

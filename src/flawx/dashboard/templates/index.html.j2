@@ -1,0 +1,38 @@
+{% extends "base.html.j2" %}
+{% block title %}FlawX: scan history{% endblock %}
+{% block content %}
+<h1>Scan history{% if target %} for <code>{{ target }}</code>{% endif %}</h1>
+{% if target %}<p><a href="/">Show all projects</a></p>{% endif %}
+
+{% if scans %}
+<table class="scans">
+  <thead>
+    <tr><th>Grade</th><th>When (UTC)</th><th>Target</th><th>Profile</th><th>Findings</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for s in scans %}
+    <tr>
+      <td><span class="grade grade-{{ s.grade.value }}">{{ s.grade.value }}</span></td>
+      <td>{{ s.started_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td class="targets">
+        {% for t in s.targets %}<a href="/?target={{ t|urlencode }}" title="History of this project"><code>{{ t }}</code></a>{% if not loop.last %}<br>{% endif %}{% endfor %}
+      </td>
+      <td>{{ s.profile.value }}</td>
+      <td>
+        <span class="total">{{ s.finding_count }}</span>
+        {% for sev in severities %}{% set n = s.summary.get(sev, 0) %}{% if n %}<span class="sev sev-{{ sev.value }}" title="{{ sev.value }}">{{ n }} {{ sev.value }}</span>{% endif %}{% endfor %}
+      </td>
+      <td><a class="button" href="/scans/{{ s.id|urlencode }}/report">Open report</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">
+  <h2>No scans yet</h2>
+  <p>Run a scan from a terminal, then reload this page:</p>
+  <pre>flawx scan C:\path\to\your\project</pre>
+  <p class="muted">Starting scans from this page is coming soon.</p>
+</div>
+{% endif %}
+{% endblock %}

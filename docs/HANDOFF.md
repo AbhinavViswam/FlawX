@@ -420,3 +420,91 @@ DB downloaded by the human 2026-12-04), image tag `0.77.0`. No Python deps.
 - Trivy reports one finding per advisory, so lodash alone has 6 findings.
 **Next:** FX-020: wire `flawx scan <path>` end to end (orchestrator → dedupe → grade → storage →
 JSON/SARIF/HTML + rich summary + `fail_on` exit codes). That completes the M1 code scan.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-020
+**Done:**
+- `src/flawx/core/pipeline.py` (new) is the shared pipeline for the CLI and the future dashboard:
+  - `run_scan`: orchestrator → dedupe → triage → sort → grade/summary → Scan → store.
+  - `write_reports`, `failing_findings` and `apply_triage`.
+- `src/flawx/cli.py` `scan`: flags and exit codes per **ADR-012**, a rich summary (grade,
+  counts, top 10 findings, coverage table, report paths, history id). Long titles are shortened in
+  the table only.
+- The Gitleaks finding title is now short (`Hard-coded secret (aws-access-token)`); Gitleaks'
+  long description moved to `extra.gitleaks_description`.
+- Tests:
+  - `test_pipeline.py`, plus `test_cli_scan.py` with the `scan_fakes.py` helpers (fake units, no
+    tools);
+  - `tests/integration/test_scan_demo.py` is the **M1 acceptance test**: the real
+    `flawx scan demo` finds every opengrep/gitleaks/trivy entry in expected-findings.json and
+    writes HTML+JSON+SARIF, with exit 1 and grade F.
+- README "Scanning a project", ARCHITECTURE "Scan pipeline", ADR-012.
+**In progress / unfinished:**
+- **FX-027 (priority, new):** Opengrep FX-JS-032 evidence contains the hard-coded secret in clear
+  text. It was found by the acceptance test, and the test documents the gap.
+- Native checks (FX-021) aren't in the acceptance test yet. The markdown format is skipped until
+  FX-051.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (386 passed, 6 skipped) ·
+`pytest -m integration` with all 3 tools ✅ (6 passed). Manual: `flawx scan demo/vulnerable-express
+-f html -f json -f sarif` gives 49 findings, grade F, exit 1, ~1 s per tool.
+**New deps / pinned tool versions:** none.
+**Gotchas:**
+- Reports go to `<PATH>/.flawx/` by default, inside the scanned project (git-ignored in this
+  repo; users may want to ignore it too).
+- `flawx scan` exits 2 when no tool ran, e.g. on a fresh machine. `flawx doctor` explains why.
+**Next:** FX-030, the dashboard (`flawx ui`). The human asked for the UI next. Reuse
+`core/pipeline.run_scan` + `storage.db.Store` and do not duplicate the pipeline. FX-027 should
+follow soon.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-027
+**Done:**
+- `parsers/opengrep.py`: findings in the `secrets` category get masked evidence:
+  - The values of secret-like metavariables (`$SECRET`, `$TOKEN`, `$PASSWORD`, `$API_KEY`...)
+    are masked with `core/redact.mask`.
+  - With no such metavariable, every string literal of 8+ chars is masked.
+  - Fingerprint key evidence = the masked line + `\x1f` + the sha256 digests of the secrets, so
+    the raw secret is never stored, and two different secrets still differ.
+- `expected-findings.json`: the FX-JS-032 snippets now stop before the secret value (they must
+  match both the file and the masked evidence).
+- Tests: 4 new tests in `test_parser_opengrep.py`. `tests/integration/test_scan_demo.py` now
+  asserts that none of the demo's secrets (AWS key, npm token, jwt/session/cookie secrets) appear
+  in the JSON results.
+- AGENTS.md convention: `secrets` rules must capture the value as `$SECRET`. ARCHITECTURE
+  "Redaction" is updated.
+**In progress / unfinished:** none.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (390 passed, 6 skipped) ·
+`pytest -m integration` with all 3 tools ✅ (6 passed).
+**New deps / pinned tool versions:** none.
+**Gotchas:** FX-JS-032 fingerprints changed (masked evidence). That's fine pre-release, since
+there are no baselines yet. Shell heredocs mangle regex backslashes on Windows Git Bash; edit
+regexes with the Edit/Write tools.
+**Next:** FX-030, the dashboard (`flawx ui`), as the human asked. Reuse `core/pipeline.run_scan`
+and `storage.db.Store`.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-030
+**Done:**
+- `src/flawx/dashboard/app.py`: `create_app(db_path, port, token, allowed_hosts)`, the
+  FastAPI dashboard:
+  - a Host check (DNS rebinding), per-run CSRF token + Origin check on every non-GET, strict CSP
+    and security headers;
+  - no docs/OpenAPI routes; a per-request `Store`.
+  - Pages: `/` (scan history, `?target=` filter, empty state), `/scans/{id}/report` (the stored
+    scan rendered by `report/html`, with the report's own CSP) and `/healthz`.
+- Templates `dashboard/templates/{base,index}.html.j2` and `dashboard/static/flawx.css`. No JS.
+- `cli.py`: `flawx ui [--port 7878] [--no-browser]` binds 127.0.0.1 only and opens the browser.
+  `serve()` is separate so tests can replace it.
+- `tests/unit/test_dashboard.py`: 23 tests (pages, escaping, headers, Host, CSRF, Origin,
+  token randomness, no docs routes, CLI). The old `ui` placeholder test was removed.
+- README "Dashboard", ARCHITECTURE "Dashboard", ADR-013.
+**In progress / unfinished:** FX-031 (native scan/finding pages + filters), FX-032 (triage
+POSTs; the CSRF middleware is ready), FX-033 (trend) and FX-034 (start scans from the UI; it
+needs HTMX vendored into `dashboard/static/`, which the **human downloads**).
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ · live smoke test: real uvicorn on
+127.0.0.1 served history + report (49 findings, no secrets); a foreign Host got 400 and a POST
+without a token got 403.
+**New deps / pinned tool versions:** none (FastAPI/uvicorn/Jinja2 were already declared).
+`python-multipart` is **not** installed, so the CSRF form token is parsed with `urllib.parse`. A
+form-handling task should either keep that approach or ask the human to install python-multipart.
+**Gotchas:** Starlette warns that `TestClient` with `httpx` is deprecated (`httpx2`). It's harmless
+for now.
+**Next:** FX-031 (scan detail + finding detail + filters), then FX-034 (start a scan from the
+UI, which needs HTMX from the human).

@@ -30,6 +30,7 @@ from pathlib import Path, PurePath
 from typing import Any
 
 from flawx.core.fingerprint import compute_fingerprint
+from flawx.core.redact import mask, redact, secret_digest
 from flawx.models import Category, Confidence, Finding, Location, LocationKind, Severity
 
 logger = logging.getLogger(__name__)
@@ -143,16 +144,20 @@ def _to_finding(raw: Any, root: Path | None) -> Finding | None:
         line_start=int(raw["start"]["line"]),
         line_end=int(raw["end"]["line"]),
     )
+    category = _category(metadata.get("flawx-category"), cwe)
     evidence = _evidence(extra.get("lines"))
+    key_evidence = evidence
+    if category is Category.SECRETS:
+        evidence, key_evidence = _redact_secret_evidence(evidence, extra.get("metavars"))
     return Finding(
-        fingerprint=compute_fingerprint(rule_id, location, evidence),
+        fingerprint=compute_fingerprint(rule_id, location, key_evidence),
         rule_id=rule_id,
         tool_rule_id=short_id,
         title=_title(message),
         description=message,
         severity=_severity(metadata.get("flawx-severity"), extra.get("severity")),
         confidence=_confidence(metadata.get("confidence")),
-        category=_category(metadata.get("flawx-category"), cwe),
+        category=category,
         cwe=cwe,
         owasp=_owasp(metadata.get("owasp")),
         location=location,
@@ -255,3 +260,40 @@ def _format_error(raw: Any) -> str:
     where = raw.get("path") or raw.get("rule_id") or ""
     text = f"opengrep {level}: {kind}: {first}"
     return f"{text} ({str(where).replace(chr(92), '/')})" if where else text
+
+
+# Metavariables whose value is the secret itself (rule convention: capture it as `$SECRET`).
+_SECRET_METAVAR = re.compile(r"SECRET|TOKEN|PASSW|PASSWD|API_?KEY|PRIVATE|^\$KEY$", re.I)
+# Fallback when a secrets rule captures nothing: mask every string literal this long or longer.
+_STRING_LITERAL = re.compile(r"""(['"`])((?:(?!\1)[^\\\n]|\\.){8,})\1""")
+
+
+def _secret_values(metavars: Any) -> list[str]:
+    if not isinstance(metavars, dict):
+        return []
+    values = []
+    for name, info in metavars.items():
+        if isinstance(info, dict) and _SECRET_METAVAR.search(str(name)):
+            value = str(info.get("abstract_content") or "").strip().strip("\"'`")
+            if value:
+                values.append(value)
+    return values
+
+
+def _redact_secret_evidence(evidence: str | None, metavars: Any) -> tuple[str | None, str | None]:
+    """Mask the secret in a `secrets` finding. Returns (evidence, fingerprint key evidence).
+
+    The key evidence is the masked line plus a digest of each secret, so two different secrets
+    on one line keep different fingerprints without the raw value ever being stored.
+    """
+    if evidence is None:
+        return None, None
+    secrets = _secret_values(metavars)
+    if secrets:
+        masked = redact(evidence, secrets) or ""
+    else:
+        secrets = [m.group(2) for m in _STRING_LITERAL.finditer(evidence)]
+        masked = _STRING_LITERAL.sub(lambda m: m.group(1) + mask(m.group(2)) + m.group(1), evidence)
+        masked = redact(masked) or ""
+    digests = ",".join(sorted(secret_digest(s) for s in secrets))
+    return masked, f"{masked}\x1f{digests}"

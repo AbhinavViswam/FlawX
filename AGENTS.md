@@ -151,6 +151,8 @@ demo/vulnerable-express/   deliberately vulnerable app used for end-to-end tests
 - Every Opengrep rule needs metadata (`cwe`, `owasp`, `confidence`, `flawx-check-id`,
   `remediation`; optional: `references`, `flawx-category`, `flawx-severity`, see
   `parsers/opengrep.py`) and a test file in `rules/opengrep/tests/` with `// ruleid:` and `// ok:` annotations.
+  Rules in the `secrets` category must capture the secret value as `$SECRET`, so the parser
+  masks exactly that value (otherwise every string literal of 8+ chars on the line is masked).
 - When you implement a check, update its status in `docs/CHECKS.md`.
 - Name tests `test_<unit>_<behaviour>`. Test real fixtures, not mocks of our own code.
 

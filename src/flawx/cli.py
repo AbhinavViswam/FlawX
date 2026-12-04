@@ -6,16 +6,22 @@ The CLI is thin: no business logic here. Commands and flags are a CONTRACT (AGEN
 
 from __future__ import annotations
 
+import webbrowser
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, get_args
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
 from flawx import __version__
+from flawx.config import ConfigError, ReportFormat, load_config
+from flawx.core.pipeline import ScanOutcome, failing_findings, run_scan, write_reports
 from flawx.log import setup_logging
+from flawx.models import CoverageStatus, FindingStatus, Profile, Severity
+from flawx.report.html import format_location
 from flawx.runners.base import TOOLS, ToolMode, ToolResolver
+from flawx.storage.db import StorageError, Store
 
 app = typer.Typer(
     name="flawx",
@@ -26,6 +32,10 @@ app = typer.Typer(
 
 console = Console()
 err_console = Console(stderr=True)
+
+EXIT_OK = 0
+EXIT_FINDINGS = 1
+EXIT_ERROR = 2
 
 
 def _not_implemented(command: str, task_id: str) -> None:
@@ -50,18 +60,208 @@ def version() -> None:
 @app.command()
 def scan(
     path: Annotated[
-        Path | None, typer.Argument(help="Project directory to scan (code, deps, secrets).")
+        Path, typer.Argument(help="Project directory to scan (code, deps, secrets).")
+    ] = Path("."),
+    url: Annotated[
+        list[str] | None, typer.Option("--url", help="Running web app URL to scan (repeatable).")
     ] = None,
-    url: Annotated[str | None, typer.Option("--url", help="Running web app URL to scan.")] = None,
+    profile: Annotated[
+        Profile | None, typer.Option("--profile", "-p", help="quick, standard or deep.")
+    ] = None,
+    config_file: Annotated[
+        Path | None, typer.Option("--config", "-c", help="flawx.yml to use.")
+    ] = None,
+    formats: Annotated[
+        list[str] | None,
+        typer.Option("--format", "-f", help="Report format: html, json, sarif (repeatable)."),
+    ] = None,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Report folder (relative to PATH).")
+    ] = None,
+    fail_on: Annotated[
+        Severity | None,
+        typer.Option("--fail-on", help="Exit 1 if a finding is at or above this severity."),
+    ] = None,
+    i_own_this: Annotated[
+        bool,
+        typer.Option("--i-own-this", help="Confirm you may actively test url.owned_domains."),
+    ] = False,
+    no_save: Annotated[
+        bool, typer.Option("--no-save", help="Don't store this scan in the local history.")
+    ] = False,
 ) -> None:
-    """Scan a project directory and/or a running URL."""
-    _not_implemented("scan", "FX-020")
+    """Scan a project directory and/or a running URL.
+
+    Exit codes: 0 = OK, 1 = findings at or above --fail-on, 2 = error or nothing was scanned.
+    """
+    root = path.resolve()
+    if not root.is_dir():
+        err_console.print(f"[red]Not a directory: {path}[/red]")
+        raise typer.Exit(code=EXIT_ERROR)
+
+    overrides: dict[str, object] = {}
+    if profile is not None:
+        overrides["profile"] = profile.value
+    if formats:
+        unknown = sorted(set(formats) - set(get_args(ReportFormat)))
+        if unknown:
+            err_console.print(f"[red]Unknown report format(s): {', '.join(unknown)}[/red]")
+            raise typer.Exit(code=EXIT_ERROR)
+        overrides["report.formats"] = formats
+    if output is not None:
+        overrides["report.output_dir"] = str(output)
+    if fail_on is not None:
+        overrides["fail_on"] = fail_on.value
+    try:
+        config = load_config(root, config_file, overrides)
+    except ConfigError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=EXIT_ERROR) from exc
+    if url:
+        targets = [*config.url.targets, *(u for u in url if u not in config.url.targets)]
+        config = config.model_copy(
+            update={"url": config.url.model_copy(update={"targets": targets})}
+        )
+
+    store = None
+    if not no_save:
+        try:
+            store = Store()
+        except StorageError as exc:
+            err_console.print(f"[yellow]Scan history disabled: {exc}[/yellow]")
+
+    console.print(f"Scanning [bold]{root}[/bold] ({config.profile.value} profile)...")
+    try:
+        outcome = run_scan(root, config, confirmed=i_own_this, store=store)
+    except StorageError as exc:
+        err_console.print(f"[red]Could not save the scan: {exc}[/red]")
+        raise typer.Exit(code=EXIT_ERROR) from exc
+    finally:
+        if store is not None:
+            store.close()
+
+    output_dir = config.report.output_dir
+    if not output_dir.is_absolute():
+        output_dir = root / output_dir
+    reports = write_reports(outcome.scan, config.report.formats, output_dir, root)
+    _print_summary(outcome, reports, saved=store is not None)
+
+    if not outcome.anything_ran:
+        err_console.print(
+            "[red]Nothing was scanned: every check was skipped or failed "
+            "(run `flawx doctor`).[/red]"
+        )
+        raise typer.Exit(code=EXIT_ERROR)
+    failing = failing_findings(outcome.scan, config.fail_on)
+    if failing:
+        console.print(
+            f"[red]{len(failing)} finding(s) at or above '{config.fail_on.value}' "
+            "(--fail-on): exit code 1[/red]"
+        )
+        raise typer.Exit(code=EXIT_FINDINGS)
+
+
+_SEVERITY_STYLE = {
+    Severity.CRITICAL: "bold white on red",
+    Severity.HIGH: "red",
+    Severity.MEDIUM: "yellow",
+    Severity.LOW: "cyan",
+    Severity.INFO: "dim",
+}
+_STATUS_STYLE = {
+    CoverageStatus.RAN: "green",
+    CoverageStatus.SKIPPED: "yellow",
+    CoverageStatus.FAILED: "red",
+}
+TOP_FINDINGS = 10
+TITLE_WIDTH = 80
+
+
+def _shorten(text: str, width: int) -> str:
+    return text if len(text) <= width else text[: width - 3].rstrip() + "..."
+
+
+def _print_summary(outcome: ScanOutcome, reports: dict[str, Path], *, saved: bool) -> None:
+    scan = outcome.scan
+    counts = "  ".join(
+        f"[{_SEVERITY_STYLE[sev]}]{sev.value} {n}[/{_SEVERITY_STYLE[sev]}]"
+        for sev, n in scan.summary.items()
+    )
+    console.print()
+    console.print(f"[bold]Grade {scan.grade.value}[/bold]   {counts}")
+
+    if scan.findings:
+        table = Table(title=f"Top findings ({len(scan.findings)} total)", show_lines=False)
+        table.add_column("Severity")
+        table.add_column("Rule")
+        table.add_column("Title", overflow="fold")
+        table.add_column("Location", overflow="fold")
+        for finding in scan.findings[:TOP_FINDINGS]:
+            style = _SEVERITY_STYLE[finding.severity]
+            status = "" if finding.status is FindingStatus.NEW else f" ({finding.status.value})"
+            table.add_row(
+                f"[{style}]{finding.severity.value}[/{style}]",
+                finding.rule_id,
+                _shorten(finding.title, TITLE_WIDTH) + status,
+                format_location(finding.location),
+            )
+        console.print(table)
+        if len(scan.findings) > TOP_FINDINGS:
+            console.print(f"... and {len(scan.findings) - TOP_FINDINGS} more in the report.")
+    else:
+        console.print("No findings.")
+
+    coverage = Table(title="Coverage")
+    coverage.add_column("Unit")
+    coverage.add_column("Status")
+    coverage.add_column("Time", justify="right")
+    coverage.add_column("Note", overflow="fold")
+    for entry in scan.coverage:
+        style = _STATUS_STYLE[entry.status]
+        coverage.add_row(
+            entry.unit,
+            f"[{style}]{entry.status.value}[/{style}]",
+            f"{entry.duration_s:.1f}s",
+            entry.note,
+        )
+    console.print(coverage)
+
+    for fmt, report_path in reports.items():
+        console.print(f"{fmt.upper()} report: {report_path}")
+    if saved:
+        console.print(f"Saved to history as scan {scan.id}")
 
 
 @app.command()
-def ui() -> None:
-    """Start the local dashboard (127.0.0.1 only)."""
-    _not_implemented("ui", "FX-030")
+def ui(
+    port: Annotated[
+        int, typer.Option("--port", help="Port on 127.0.0.1.", min=1, max=65535)
+    ] = 7878,
+    no_browser: Annotated[
+        bool, typer.Option("--no-browser", help="Don't open the browser automatically.")
+    ] = False,
+) -> None:
+    """Start the local dashboard (127.0.0.1 only). Stop it with Ctrl+C."""
+    from flawx.dashboard.app import create_app
+
+    url = f"http://127.0.0.1:{port}/"
+    try:
+        application = create_app(port=port)
+    except StorageError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=EXIT_ERROR) from exc
+    console.print(f"FlawX dashboard: [bold]{url}[/bold]  (only reachable from this computer)")
+    console.print("Press Ctrl+C to stop.")
+    if not no_browser:
+        webbrowser.open(url)
+    serve(application, port)
+
+
+def serve(application: object, port: int) -> None:
+    """Run the dashboard with uvicorn on 127.0.0.1 (separate so tests can replace it)."""
+    import uvicorn
+
+    uvicorn.run(application, host="127.0.0.1", port=port, log_level="warning", access_log=False)  # type: ignore[arg-type]
 
 
 @app.command()

@@ -51,6 +51,14 @@ Orchestrator (`core/orchestrator.py`, FX-014):
 - `scan_units(config, project_root)` = plan + run over `code.paths` and `url.targets`. Coverage
   labels are the unit id, or `id [target]` when a unit has several targets.
 
+## Scan pipeline (`core/pipeline.py`, FX-020)
+`run_scan(project_root, config, profile, confirmed, units, store)`: orchestrator → dedupe →
+active triage marks `ignored` → `sort_findings` → grade/summary → `Scan` → `store.save_scan`.
+`write_reports(scan, formats, output_dir, project_root)` writes `flawx-report.html`,
+`flawx-results.json` and `flawx-results.sarif`. `failing_findings(scan, fail_on)` holds the
+active findings at or above `fail_on`. The CLI (`flawx scan`) and the dashboard both call these;
+neither re-implements the steps. CLI exit codes are in ADR-012.
+
 ## Tool resolution (ADR-002)
 `runners/base.py: ToolResolver`
 1. Use the tool binary if it's on PATH and its version is in the supported range.
@@ -97,6 +105,8 @@ Pin exact image tags in `runners/<tool>.py` and record them in HANDOFF when they
 `secret_digest` (sha256) as key evidence, so a secret keeps its fingerprint when it moves, and the
 raw value never reaches a Finding, the database, reports or logs. The Gitleaks parser also drops
 the commit author, email and message.
+Opengrep `secrets`-category rules (FX-027) mask the value captured as `$SECRET` (fallback: every
+string literal of 8+ chars), and fingerprint on the masked line plus the secret digest.
 
 ## Scoring
 - `risk = severity_weight × confidence_weight` (critical 10, high 7, medium 4, low 1, info 0 ×
@@ -128,6 +138,12 @@ Project-local state lives in `<project>/.flawx/` (reports, baseline).
 FastAPI + Jinja2 + HTMX + one small CSS file. **No Node build step.** It binds to
 `127.0.0.1` only and protects triage POSTs with a random per-run token (the dashboard itself
 must not be vulnerable to CSRF).
+Implemented in `dashboard/app.py: create_app()` (FX-030, ADR-013): a Host-header check that
+allows only `127.0.0.1:<port>` and `localhost:<port>` (blocks DNS rebinding); a CSRF token
+required on every non-GET (header `X-FlawX-Token` or form field `csrf_token`), and a foreign
+`Origin` is refused; strict CSP and security headers; no API docs routes. The SQLite `Store` is
+opened per request. Pages so far: `/` (history, `?target=` filter), `/scans/{id}/report` (the
+stored scan rendered by `report/html`) and `/healthz`.
 
 ## Safety guard (ADR-006)
 A gated unit runs only if the target host resolves to loopback/private ranges **or** the domain is
