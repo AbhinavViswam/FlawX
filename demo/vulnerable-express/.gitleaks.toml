@@ -1,0 +1,14 @@
+# Gitleaks config for the FlawX demo app. FlawX extends this file when it scans the demo.
+# README.md and expected-findings.json quote the fake demo key on purpose (they document it),
+# so they are allowlisted. The planted secrets in src/config.js, .env and keys/ stay detectable.
+title = "FlawX demo"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation of the fake demo secrets"
+paths = [
+  '''(^|[\/])README\.md$''',
+  '''(^|[\/])expected-findings\.json$''',
+]

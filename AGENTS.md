@@ -86,6 +86,8 @@ Read before coding: `docs/PLAN.md` (what and why), `docs/ARCHITECTURE.md` (how),
     | Tool | Version | Path |
     |---|---|---|
     | Opengrep | 2.1.0 | `tools/opengrep_windows_x86/opengrep.exe` (Windows build) |
+    | Gitleaks | 8.30.1 | `tools/gitleaks_8.30.1_windows_x64/gitleaks.exe` |
+    | Trivy | 0.77.0 | `tools/trivy_0.77.0_windows-64bit/trivy.exe` (the vulnerability DB is downloaded by the human on first run) |
 
 ## 4. Commands
 

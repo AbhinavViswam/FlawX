@@ -250,14 +250,46 @@ def run(
 
 def default_units() -> list[Unit]:
     """Every unit FlawX ships. Adapter/check tasks register theirs here."""
-    from flawx.runners import opengrep
+    from flawx.runners import gitleaks, opengrep
 
     def run_opengrep(ctx: UnitContext) -> UnitResult:
         if ctx.path is None:  # pragma: no cover - PATH units always get a path
             return UnitResult(status=CoverageStatus.FAILED, errors=["no path target"])
         return opengrep.run(ctx.path, exclude=ctx.config.code.exclude, timeout=ctx.timeout_s)
 
+    def run_gitleaks(ctx: UnitContext) -> UnitResult:
+        if ctx.path is None:  # pragma: no cover - PATH units always get a path
+            return UnitResult(status=CoverageStatus.FAILED, errors=["no path target"])
+        return gitleaks.run(ctx.path, exclude=ctx.config.code.exclude, timeout=ctx.timeout_s)
+
+    def run_gitleaks_history(ctx: UnitContext) -> UnitResult:
+        if ctx.path is None:  # pragma: no cover - PATH units always get a path
+            return UnitResult(status=CoverageStatus.FAILED, errors=["no path target"])
+        if not ctx.config.code.git_history:
+            return UnitResult(
+                status=CoverageStatus.SKIPPED,
+                coverage_note="disabled in flawx.yml (code.git_history: false)",
+            )
+        return gitleaks.run(
+            ctx.path, exclude=ctx.config.code.exclude, history=True, timeout=ctx.timeout_s
+        )
+
     return [
+        Unit(
+            id=gitleaks.UNIT_ID,
+            run=run_gitleaks,
+            target_kind=TargetKind.PATH,
+            scanner="gitleaks",
+            timeout_s=gitleaks.DEFAULT_TIMEOUT_S,
+        ),
+        Unit(
+            id=gitleaks.HISTORY_UNIT_ID,
+            run=run_gitleaks_history,
+            target_kind=TargetKind.PATH,
+            profiles=frozenset({Profile.STANDARD, Profile.DEEP}),
+            scanner="gitleaks",
+            timeout_s=gitleaks.DEFAULT_TIMEOUT_S,
+        ),
         Unit(
             id=opengrep.UNIT_ID,
             run=run_opengrep,

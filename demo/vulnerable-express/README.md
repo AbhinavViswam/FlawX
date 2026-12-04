@@ -54,3 +54,6 @@ npm start            # http://127.0.0.1:3000
 ```
 
 `web/` deliberately has **no** lockfile (FX-DEP-004). Don't run `npm install` there.
+
+`.gitleaks.toml` allowlists this README and `expected-findings.json`, which quote the fake key
+on purpose. FlawX extends that config when it scans the demo.

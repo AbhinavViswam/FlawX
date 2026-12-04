@@ -89,11 +89,11 @@ Severity is the default and may be adjusted by context.
 ## C. Secrets
 | ID | Check | Engine | Sev | Prof | Status |
 |---|---|---|---|---|---|
-| FX-SEC-001 | Secrets in working tree | Gitleaks | high/critical | Q | planned |
-| FX-SEC-002 | Secrets in git history | Gitleaks | high | S | planned |
+| FX-SEC-001 | Secrets in working tree | Gitleaks | high/critical | Q | done |
+| FX-SEC-002 | Secrets in git history | Gitleaks | high | S | done |
 | FX-SEC-003 | `.env` file committed or not listed in `.gitignore` | native | high | Q | planned |
 | FX-SEC-004 | Secrets in built client bundles (`.next/static`, `dist/`, `build/`) | native | critical | S | planned |
-| FX-SEC-005 | Private keys / certificates in repo | Gitleaks | high | Q | planned |
+| FX-SEC-005 | Private keys / certificates in repo | Gitleaks | high | Q | done |
 
 ## D. Container & IaC (Trivy config)
 | ID | Check | Sev | Prof | Status |

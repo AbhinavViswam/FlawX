@@ -285,8 +285,10 @@ def test_orchestrator_path_targets_resolve_against_root(tmp_path: Path) -> None:
     assert path_targets(tmp_path, config) == [tmp_path.resolve(), (tmp_path / "web").resolve()]
 
 
-def test_orchestrator_default_units_include_opengrep() -> None:
+def test_orchestrator_default_units_include_opengrep_and_gitleaks() -> None:
     units = {u.id: u for u in default_units()}
+    assert units["gitleaks"].scanner == units["gitleaks-history"].scanner == "gitleaks"
+    assert Profile.QUICK not in units["gitleaks-history"].profiles
     assert units["opengrep"].scanner == "opengrep"
     assert units["opengrep"].target_kind is TargetKind.PATH
     assert not units["opengrep"].gated
@@ -295,12 +297,14 @@ def test_orchestrator_default_units_include_opengrep() -> None:
 def test_orchestrator_scan_units_skips_missing_opengrep(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        "flawx.runners.opengrep.ToolResolver",
-        lambda: ToolResolver(which=lambda name: None, use_docker=False),
-    )
+    for module in ("opengrep", "gitleaks"):
+        monkeypatch.setattr(
+            f"flawx.runners.{module}.ToolResolver",
+            lambda: ToolResolver(which=lambda name: None, use_docker=False),
+        )
     result = scan_units(Config(), tmp_path)
-    (entry,) = result.coverage
-    assert entry.unit == "opengrep"
-    assert entry.status is CoverageStatus.SKIPPED
+    by_unit = {c.unit: c for c in result.coverage}
+    assert set(by_unit) == {"opengrep", "gitleaks", "gitleaks-history"}
+    assert all(c.status is CoverageStatus.SKIPPED for c in result.coverage)
+    assert "not a git repository root" in by_unit["gitleaks-history"].note
     assert result.findings == []

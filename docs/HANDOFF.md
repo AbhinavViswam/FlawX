@@ -339,3 +339,47 @@ demo with Opengrep 2.1.0 went orchestrator → dedupe → grade → `write_html`
 dashboard (FX-030), not here.
 **Next:** M1's remaining work needs tools: FX-010 (Gitleaks) and FX-011 (Trivy). The human must
 provide them first. Then FX-020 wires `flawx scan` end to end.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-010
+**Done:**
+- `src/flawx/core/redact.py`: `mask` (`AKIA****`), `redact_private_keys`, `redact` and
+  `secret_digest`.
+- `src/flawx/parsers/gitleaks.py`:
+  - rule mapping: `private-key` → FX-SEC-005 (CWE-321); other rules → FX-SEC-001 (working tree,
+    critical for cloud/SCM/payment credentials, otherwise high) or FX-SEC-002 (history, high),
+    CWE-798, A07:2021.
+  - `generic-api-key` gets medium confidence.
+  - Fingerprint key evidence is `rule:sha256(secret)`, and the evidence is redacted.
+  - Author, email and message are dropped.
+- `src/flawx/runners/gitleaks.py`:
+  - `gitleaks dir .` and `gitleaks git .`, with `--exit-code 2` (2 = leaks, 1 = error) and
+    `--report-path -`.
+  - A temporary config extends the project's `.gitleaks.toml` (or the defaults) and allowlists
+    `code.exclude`.
+  - The Docker image is pinned to `zricethezav/gitleaks:v8.30.1`; Docker is used for the working
+    tree only.
+  - History runs only at a git repo root.
+- Orchestrator units `gitleaks` (all profiles) and `gitleaks-history` (standard/deep, respects
+  `code.git_history`).
+- `demo/vulnerable-express/.gitleaks.toml` allowlists README.md and expected-findings.json, which
+  quote the fake key.
+- Fixtures in `tests/fixtures/gitleaks/`: `demo.json` (real, without the demo config, 6 records),
+  `history.json` (real, author/email/message replaced) and `empty.json`.
+- Tests: `test_parser_gitleaks.py` (parser, runner with a fake binary, config, exclude regex,
+  integration) and `test_redact.py`. CHECKS: FX-SEC-001/002/005 done. AGENTS.md tool table now
+  lists Gitleaks and Trivy.
+**In progress / unfinished:** New task FX-026 covers a history scan of a subfolder target and a
+history scan via Docker. The Docker working-tree path is unit-tested for argv/skip logic only
+(the image was not pulled).
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (342 passed, 4 skipped) ·
+`pytest -m integration` with opengrep + gitleaks ✅ (4 passed). Demo via the orchestrator
+(standard): gitleaks 3 + opengrep 14 = 17 findings, grade F.
+**New deps / pinned tool versions:** Gitleaks 8.30.1 (binary in `tools/gitleaks_8.30.1_windows_x64/`),
+image tag `v8.30.1`. No Python deps.
+**Gotchas:**
+- Gitleaks' AWS rule **does** match `AKIAFLAWXDEMOK3Y7Q2Z` (the earlier concern is resolved).
+- The fixtures contain the fake demo secrets on purpose; tests assert that findings never do.
+- Gitleaks has no `--exclude`, which is why the generated config uses an allowlist. `--config`
+  overrides the project's `.gitleaks.toml`, so the generated config extends it explicitly.
+**Next:** FX-011 (Trivy). The binary is in `tools/trivy_0.77.0_windows-64bit/` and the human
+has downloaded its vulnerability DB. Then FX-020 wires `flawx scan`.

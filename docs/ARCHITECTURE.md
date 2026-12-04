@@ -91,6 +91,13 @@ Pin exact image tags in `runners/<tool>.py` and record them in HANDOFF when they
   the highest severity and confidence of the group, the union of `sources`, `cwe`, `owasp` and
   `references`, and `extra["merged"]` records what it absorbed.
 
+## Redaction
+`core/redact.py` (FX-010): secrets are shown as their first 4 characters plus `****`
+(`AKIA****`), and PEM private-key bodies become `[REDACTED]`. Fingerprints use
+`secret_digest` (sha256) as key evidence, so a secret keeps its fingerprint when it moves, and the
+raw value never reaches a Finding, the database, reports or logs. The Gitleaks parser also drops
+the commit author, email and message.
+
 ## Scoring
 - `risk = severity_weight × confidence_weight` (critical 10, high 7, medium 4, low 1, info 0 ×
   high 1.0, medium 0.7, low 0.4). Context adjustments (e.g. a dependency that is never imported)
