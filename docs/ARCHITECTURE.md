@@ -36,6 +36,21 @@ Each unit:
 
 This keeps units independent, so separate agents can build them in parallel without conflicts.
 
+Orchestrator (`core/orchestrator.py`, FX-014):
+- A unit registers as `Unit(id, run, target_kind, profiles, gated, scanner, timeout_s)` in
+  `default_units()`. `run` takes a `UnitContext` (config, profile, one target, path, timeout and,
+  for gated units, the `SafetyDecision` with its request limits).
+- `plan()` makes one job per (unit, target) and runs nothing. A job is skipped, with the reason in
+  the coverage list, when: the unit has no target of its kind; the profile doesn't include it (a
+  gated unit may also run outside its profiles when `url.active: true`); `code.scanners` doesn't
+  list its `scanner`; or, for gated units, `core.safety.check_target` refuses the target. Safety is
+  **never** bypassed.
+- `run()` uses a thread pool (default 4 workers). Deadline = unit timeout + 5 s grace. A unit
+  that raises or overruns becomes `failed` (its late findings are dropped) and the others carry on.
+  Output follows plan order, whatever finishes first.
+- `scan_units(config, project_root)` = plan + run over `code.paths` and `url.targets`. Coverage
+  labels are the unit id, or `id [target]` when a unit has several targets.
+
 ## Tool resolution (ADR-002)
 `runners/base.py: ToolResolver`
 1. Use the tool binary if it's on PATH and its version is in the supported range.
@@ -66,17 +81,40 @@ Pin exact image tags in `runners/<tool>.py` and record them in HANDOFF when they
   - Packages: ecosystem, name, version and manifest path.
   - Domains: lowercased, trailing dot removed.
   - A file finding **without** key evidence falls back to `line_start` (ADR-009).
-- Dedupe merges findings that share `(category, cwe, location)` across tools. It keeps the highest
-  severity and confidence and lists every tool in `sources`.
+- Dedupe (`core/dedupe.py`, ADR-010) runs two order-independent passes:
+  1. merge findings with the same fingerprint;
+  2. merge findings with the same category and location whose CWE sets **overlap**
+     (transitively). File locations match on path + `line_start` (+ commit); URLs use
+     `normalize_url`. Findings without CWEs only merge with the same `rule_id`; package findings
+     also need the same advisory (`tool_rule_id`). CVE/GHSA alias matching is future work.
+  The kept finding is the worst one (severity, then confidence, then smallest fingerprint). It gets
+  the highest severity and confidence of the group, the union of `sources`, `cwe`, `owasp` and
+  `references`, and `extra["merged"]` records what it absorbed.
 
 ## Scoring
-- `risk = severity_weight × confidence_weight` (± context, e.g. a dependency that is never imported).
-- Grade A–F from the counts of high and critical findings. The exact formula lives in `core/scoring.py`
-  and is documented there.
+- `risk = severity_weight × confidence_weight` (critical 10, high 7, medium 4, low 1, info 0 ×
+  high 1.0, medium 0.7, low 0.4). Context adjustments (e.g. a dependency that is never imported)
+  are future work. Reports sort by risk, then severity.
+- Grade (ADR-010) counts only active findings (`new`/`existing`); low confidence counts one
+  severity step lower. F: any critical or 5+ high · D: 3–4 high · C: 1–2 high · B: mediums only ·
+  A: low/info only or nothing. `E` is in the enum but unused. Details in `core/scoring.py`.
+- `summary` counts active findings per reported severity, with every severity present.
 
 ## Storage
-SQLite at `~/.flawx/flawx.db` (override with `FLAWX_HOME`). Tables: `scans`, `findings`,
-`triage` (fingerprint → status, reason, expiry). Migrations live in `storage/migrations/` and are numbered.
+SQLite at `~/.flawx/flawx.db` (override with `FLAWX_HOME`), via `storage/db.py: Store` (stdlib
+`sqlite3`). The schema is a contract (ADR-011):
+- `scans`: one row per scan (times, profile, grade, `summary_json`, `coverage_json`, `finding_count`).
+- `scan_targets`: (`scan_id`, `position`, `target`), so history can be filtered per project/URL.
+- `findings`: PK (`scan_id`, `fingerprint`), with query columns (rule, severity, confidence,
+  category, status, location kind/path/url/package) plus `data_json`, the full Finding JSON, which is
+  the source of truth when reading back.
+- `triage`: fingerprint → status, reason, `expires_at` (NULL = never), `updated_at`.
+
+Timestamps are fixed-width ISO-8601 UTC text (`...T10:00:00.000000Z`), so they sort as strings.
+Migrations are `storage/migrations/NNNN_name.sql`, numbered 1..N without gaps, and tracked with
+`PRAGMA user_version`. Each one runs in one transaction with its version bump. **Never edit a
+shipped migration**; add a new file. A DB from a newer FlawX is refused and never modified. Writes
+are transactional, so a failed `save_scan` (e.g. duplicate fingerprint) leaves nothing behind.
 Project-local state lives in `<project>/.flawx/` (reports, baseline).
 
 ## Dashboard

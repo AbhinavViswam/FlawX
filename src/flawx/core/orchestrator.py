@@ -1,1 +1,291 @@
-"""Runs enabled runners/checks per scan profile, collects Findings. Task: FX-014."""
+"""Runs enabled runners/checks per scan profile, collects Findings. Task: FX-014.
+
+A **unit** (see ARCHITECTURE.md "Units") is registered as a `Unit`: id, profiles, target kind,
+whether it is gated (active/intrusive), an optional `code.scanners` name, a timeout and a `run`
+function that takes a `UnitContext` and returns a `UnitResult`.
+
+`plan()` pairs every unit with every target of its kind and decides, without running anything:
+
+1. **profile**: the unit must list the scan profile. A gated unit may also run outside its
+   profiles when `url.active: true`.
+2. **scanner switch**: a unit with a `scanner` name must be listed in `code.scanners`.
+3. **safety** (gated units only, ADR-006): `core.safety.check_target` must allow the target.
+
+Jobs that fail a rule become `skipped` coverage entries with the reason, so reports can show what
+was **not** covered. `run()` executes the remaining jobs in a thread pool. Each job has a deadline
+(its timeout plus a grace period). A unit that raises or misses its deadline is recorded as
+`failed`, and the other units carry on. Python threads can't be killed: a unit that overruns keeps
+running in the background until its own subprocess timeout (runners/base.py) ends it.
+
+Results keep the plan order, so the output does not depend on which unit finished first.
+Dedupe, scoring and storage happen after this (FX-015/FX-016), wired up in FX-020.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections.abc import Callable, Iterable, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from dataclasses import dataclass, field
+from enum import StrEnum
+from pathlib import Path
+
+from flawx.config import Config
+from flawx.core.safety import ResolveFn, SafetyDecision, check_target, system_resolve
+from flawx.models import CoverageEntry, CoverageStatus, Finding, Profile
+from flawx.runners.base import UnitResult
+
+log = logging.getLogger(__name__)
+
+ALL_PROFILES = frozenset(Profile)
+DEFAULT_UNIT_TIMEOUT_S = 600.0
+TIMEOUT_GRACE_S = 5.0
+DEFAULT_MAX_WORKERS = 4
+_POLL_S = 0.05
+
+
+class TargetKind(StrEnum):
+    PATH = "path"
+    URL = "url"
+
+
+@dataclass(frozen=True)
+class UnitContext:
+    """Everything a unit gets: the config, its one target and the run settings."""
+
+    config: Config
+    profile: Profile
+    target: str
+    path: Path | None  # set for PATH units
+    timeout_s: float
+    safety: SafetyDecision | None = None  # set for gated units (carries request limits)
+
+
+UnitFn = Callable[[UnitContext], UnitResult]
+
+
+@dataclass(frozen=True)
+class Unit:
+    id: str
+    run: UnitFn
+    target_kind: TargetKind
+    profiles: frozenset[Profile] = ALL_PROFILES
+    gated: bool = False
+    scanner: str | None = None  # name in `code.scanners` that switches this unit on/off
+    timeout_s: float = DEFAULT_UNIT_TIMEOUT_S
+
+
+@dataclass(frozen=True)
+class Job:
+    unit: Unit
+    context: UnitContext
+    label: str  # coverage `unit` name
+
+
+@dataclass
+class ScanPlan:
+    jobs: list[Job] = field(default_factory=list)
+    skipped: list[CoverageEntry] = field(default_factory=list)
+
+
+@dataclass
+class OrchestratorResult:
+    findings: list[Finding] = field(default_factory=list)
+    coverage: list[CoverageEntry] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+
+
+def path_targets(project_root: Path, config: Config) -> list[Path]:
+    """`code.paths` resolved against the project root."""
+    return [(project_root / p).resolve() for p in config.code.paths]
+
+
+def _label(unit: Unit, target: str, several: bool) -> str:
+    return f"{unit.id} [{target}]" if several else unit.id
+
+
+def plan(
+    units: Sequence[Unit],
+    config: Config,
+    *,
+    paths: Sequence[Path] = (),
+    urls: Sequence[str] = (),
+    profile: Profile | None = None,
+    confirmed: bool = False,
+    resolve: ResolveFn = system_resolve,
+) -> ScanPlan:
+    """Decide which (unit, target) jobs run and why the others don't. Runs nothing."""
+    active_profile = profile or config.profile
+    result = ScanPlan()
+    safety_cache: dict[str, SafetyDecision] = {}
+
+    for unit in units:
+        targets: list[tuple[str, Path | None]] = (
+            [(str(p), p) for p in paths]
+            if unit.target_kind is TargetKind.PATH
+            else [(u, None) for u in urls]
+        )
+        several = len(targets) > 1
+
+        def skip(label: str, note: str) -> None:
+            result.skipped.append(
+                CoverageEntry(unit=label, status=CoverageStatus.SKIPPED, note=note)
+            )
+
+        if not targets:
+            skip(unit.id, f"no {unit.target_kind.value} target")
+            continue
+        in_profile = active_profile in unit.profiles or (unit.gated and config.url.active)
+        if not in_profile:
+            names = ", ".join(sorted(p.value for p in unit.profiles))
+            skip(unit.id, f"not in the {active_profile.value} profile (runs in: {names})")
+            continue
+        if unit.scanner is not None and unit.scanner not in config.code.scanners:
+            skip(unit.id, f"disabled in flawx.yml (code.scanners has no '{unit.scanner}')")
+            continue
+
+        for target, path in targets:
+            label = _label(unit, target, several)
+            decision: SafetyDecision | None = None
+            if unit.gated:
+                if target not in safety_cache:
+                    safety_cache[target] = check_target(
+                        target, config.url.owned_domains, confirmed, resolve
+                    )
+                decision = safety_cache[target]
+                if not decision.allowed:
+                    skip(label, f"blocked by the safety guard: {decision.reason}")
+                    continue
+            context = UnitContext(
+                config=config,
+                profile=active_profile,
+                target=target,
+                path=path,
+                timeout_s=unit.timeout_s,
+                safety=decision,
+            )
+            result.jobs.append(Job(unit=unit, context=context, label=label))
+    return result
+
+
+def _call(job: Job, started: dict[int, float], key: int) -> UnitResult:
+    started[key] = time.monotonic()
+    return job.unit.run(job.context)
+
+
+def _entry(job: Job, result: UnitResult) -> CoverageEntry:
+    return CoverageEntry(
+        unit=job.label,
+        status=result.status,
+        note=result.coverage_note,
+        duration_s=max(result.duration_s, 0.0),
+    )
+
+
+def _failed(job: Job, error: str, duration: float) -> tuple[UnitResult, list[str]]:
+    result = UnitResult(
+        status=CoverageStatus.FAILED,
+        coverage_note=error,
+        errors=[error],
+        duration_s=duration,
+    )
+    return result, [f"{job.label}: {error}"]
+
+
+def run(
+    scan_plan: ScanPlan,
+    *,
+    max_workers: int = DEFAULT_MAX_WORKERS,
+    grace_s: float = TIMEOUT_GRACE_S,
+) -> OrchestratorResult:
+    """Run the planned jobs in parallel. Never raises because of a unit."""
+    jobs = scan_plan.jobs
+    outcomes: dict[int, UnitResult] = {}
+    started: dict[int, float] = {}
+    lock = threading.Lock()
+
+    def record(key: int, result: UnitResult) -> None:
+        with lock:
+            outcomes.setdefault(key, result)
+
+    executor = ThreadPoolExecutor(max_workers=max(1, max_workers), thread_name_prefix="flawx-unit")
+    try:
+        pending: dict[Future[UnitResult], int] = {
+            executor.submit(_call, job, started, key): key for key, job in enumerate(jobs)
+        }
+        while pending:
+            done, _ = wait(pending, timeout=_POLL_S, return_when=FIRST_COMPLETED)
+            for future in done:
+                key = pending.pop(future)
+                job = jobs[key]
+                try:
+                    result = future.result()
+                except Exception as exc:  # units must not raise; contain it anyway
+                    log.exception("unit %s raised", job.label)
+                    duration = time.monotonic() - started.get(key, time.monotonic())
+                    result = _failed(job, f"crashed: {type(exc).__name__}: {exc}", duration)[0]
+                record(key, result)
+            now = time.monotonic()
+            for future, key in list(pending.items()):
+                begin = started.get(key)
+                limit = jobs[key].context.timeout_s + grace_s
+                if begin is not None and now - begin > limit:
+                    log.warning("unit %s exceeded %.0fs; abandoning it", jobs[key].label, limit)
+                    record(key, _failed(jobs[key], f"timed out after {limit:.0f}s", now - begin)[0])
+                    future.cancel()
+                    del pending[future]
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+    output = OrchestratorResult(coverage=list(scan_plan.skipped))
+    for key, job in enumerate(jobs):
+        result = outcomes[key]
+        output.findings.extend(result.findings)
+        output.coverage.append(_entry(job, result))
+        output.errors.extend(f"{job.label}: {e}" for e in result.errors)
+    return output
+
+
+def default_units() -> list[Unit]:
+    """Every unit FlawX ships. Adapter/check tasks register theirs here."""
+    from flawx.runners import opengrep
+
+    def run_opengrep(ctx: UnitContext) -> UnitResult:
+        if ctx.path is None:  # pragma: no cover - PATH units always get a path
+            return UnitResult(status=CoverageStatus.FAILED, errors=["no path target"])
+        return opengrep.run(ctx.path, exclude=ctx.config.code.exclude, timeout=ctx.timeout_s)
+
+    return [
+        Unit(
+            id=opengrep.UNIT_ID,
+            run=run_opengrep,
+            target_kind=TargetKind.PATH,
+            scanner="opengrep",
+            timeout_s=opengrep.DEFAULT_TIMEOUT_S,
+        ),
+    ]
+
+
+def scan_units(
+    config: Config,
+    project_root: Path,
+    *,
+    units: Iterable[Unit] | None = None,
+    profile: Profile | None = None,
+    confirmed: bool = False,
+    resolve: ResolveFn = system_resolve,
+    max_workers: int = DEFAULT_MAX_WORKERS,
+) -> OrchestratorResult:
+    """Plan and run: code paths from `code.paths`, URLs from `url.targets`."""
+    scan_plan = plan(
+        list(default_units() if units is None else units),
+        config,
+        paths=path_targets(project_root, config),
+        urls=config.url.targets,
+        profile=profile,
+        confirmed=confirmed,
+        resolve=resolve,
+    )
+    return run(scan_plan, max_workers=max_workers)

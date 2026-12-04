@@ -217,3 +217,125 @@ and these rules can be checked against it straight away.
 - To keep `expected-findings.json` stable, entries use `snippet` instead of line numbers.
 **Next:** M1's remaining no-download tasks are FX-015 (dedupe/scoring/grade) and FX-016 (SQLite).
 FX-010 (Gitleaks) and FX-011 (Trivy) need the human to provide the tools first (Docker pull or binary).
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-015
+**Done:**
+- `src/flawx/core/dedupe.py`: `dedupe(findings)` makes two order-independent passes:
+  1. merge findings with the same fingerprint;
+  2. merge findings with the same category and location whose CWE sets overlap (transitively).
+  Conservative rules: findings with no CWE need the same rule, and package findings need the same
+  advisory (`tool_rule_id`). The kept finding is the worst one (severity, then confidence, then
+  smallest fingerprint). `extra["merged"]` records what it absorbed, across both passes. Public
+  helpers: `location_key`, `group_key` and `merge_group`.
+- `src/flawx/core/scoring.py`: `risk_score` (severity weight × confidence weight),
+  `effective_severity`, `summarize` (active findings, every severity, worst first), `grade` and
+  `sort_findings` (risk, then severity, then a stable tie-break).
+- `tests/unit/test_dedupe_scoring.py`: 35 tests.
+- ADR-010 (CWE overlap instead of exact match, and the grade formula). The ARCHITECTURE.md
+  "Fingerprints and dedupe" and "Scoring" sections are updated.
+**In progress / unfinished:** Not wired into anything yet. FX-020 must run, after all units:
+`dedupe` → (FX-050 baseline sets status) → `grade`/`summarize` → `Scan(grade=..., summary=...)`,
+and reports should use `sort_findings`. CVE/GHSA alias matching (Trivy vs osv-scanner) isn't
+done: the same vulnerability under two different advisory IDs still shows up twice. Do it in the
+osv-scanner adapter task, for example with an `extra["aliases"]` convention.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (261 passed, 3 skipped) ·
+`pytest -m integration` with opengrep ✅ (3 passed)
+**New deps / pinned tool versions:** none. Opengrep 2.1.0 was used for the integration run.
+**Gotchas:**
+- Our own rules and other tools give different CWE lists for the same issue. Exact CWE equality
+  would never merge across tools, hence the overlap rule (ADR-010).
+- Sanity run: the 14 real demo Opengrep findings stay 14 after dedupe (all distinct), and the demo
+  grades **F** (2 critical, 10 high, 2 medium).
+- Grade thresholds are now effectively a contract for badges and CI gates. Changing them needs a
+  new ADR.
+**Next:** FX-016 (SQLite storage) is the last M1 task that needs no downloads. After that comes
+FX-010 (Gitleaks) and FX-011 (Trivy), which need the human to provide the tools first.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-016
+**Done:**
+- `src/flawx/storage/db.py`: `Store(path=None)` is a context manager; the default path is
+  `$FLAWX_HOME/flawx.db` or `~/.flawx/flawx.db`. Methods:
+  - `save_scan` / `get_scan` (exact round-trip) / `list_scans(target, limit)` → `ScanSummary`
+    (newest first) / `latest_scan` / `delete_scan` (cascade);
+  - triage: `set_triage` (upsert), `get_triage`, `active_triage(now)` (leaves out expired),
+    `clear_triage`.
+  - helpers: `flawx_home`, `default_db_path`, `load_migrations`, `StorageError`.
+- `src/flawx/storage/migrations/0001_initial.sql` is schema v1 (scans, scan_targets, findings,
+  triage), plus the package `__init__.py`. Loaded with `importlib.resources`, and hatch ships the
+  `.sql` in the wheel.
+- `tests/unit/test_storage.py`: 13 tests (migrate, reopen, FLAWX_HOME, round-trip of every
+  location kind, UTC conversion, history filter/order/limit, cascade delete, duplicate fingerprint
+  writes nothing, duplicate scan id refused, DB from a newer FlawX refused untouched, triage).
+- ADR-011, the ARCHITECTURE.md "Storage" section, and TASKS (FX-016 done).
+**In progress / unfinished:** Not wired in. FX-020 should `save_scan` after dedupe/grade. FX-030
+(dashboard) reads `list_scans`/`get_scan`. FX-050 applies `active_triage()` to set
+`status=ignored`.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (274 passed, 3 skipped)
+**New deps / pinned tool versions:** none (stdlib `sqlite3`).
+**Gotchas:**
+- The connection uses `isolation_level=None` and explicit `BEGIN IMMEDIATE`/`COMMIT`. Don't mix
+  in implicit transactions.
+- `save_scan` expects deduped findings. A duplicate fingerprint raises `StorageError`, which
+  rolls back the whole scan.
+- Times are stored as fixed-width UTC text (`%Y-%m-%dT%H:%M:%S.%fZ`). Use `format_time` and
+  `parse_time`.
+**Next:** M1 now needs external tools. FX-010 (Gitleaks) and FX-011 (Trivy) need the human to
+provide them first (Docker image pull or binary in `tools/`). FX-014 (orchestrator) and FX-018
+(HTML report) need no downloads and can go first.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-014
+**Done:**
+- `src/flawx/core/orchestrator.py`:
+  - `Unit`, `UnitContext`, `TargetKind`, `Job`, `ScanPlan`, `OrchestratorResult`;
+  - `plan()` covers profiles, the `code.scanners` switch, the `url.active` opt-in for gated
+    units, and the safety guard for gated units (never bypassed). Every skip becomes a coverage
+    entry with its reason.
+  - `run()`: a thread pool with a deadline per unit (timeout + 5 s grace). Crashes and overruns
+    become `failed` and don't block the others. Output is in plan order.
+  - `scan_units()` plans and runs over `code.paths` and `url.targets`. `default_units()` registers
+    Opengrep, the only adapter so far.
+- `tests/unit/test_orchestrator.py`: 20 tests (profile filter, scanner switch, no target, labels
+  with several targets, gated local/public/owned+confirmed, url.active never bypasses safety,
+  plan order, real parallelism using a barrier, crash, timeout, unit errors, missing opengrep).
+- ARCHITECTURE.md "Units" now describes the orchestrator rules. New task FX-025 (quick profile
+  should run only high-confidence Opengrep rules; not done here).
+**In progress / unfinished:** Not wired into the CLI (FX-020). Adapter tasks (FX-010 Gitleaks,
+FX-011 Trivy, FX-021 hygiene, FX-040 web checks...) must add their `Unit` to `default_units()`.
+That's the only shared edit point; keep it one line per unit to avoid conflicts.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (294 passed, 3 skipped). Manual:
+`scan_units(Config(), demo, profile=quick)` with Opengrep 2.1.0 → ran, 14 findings, grade F.
+**New deps / pinned tool versions:** none.
+**Gotchas:**
+- Threads can't be killed. A timed-out unit keeps running in the background until its own
+  subprocess timeout ends it, so runners must always pass `timeout=ctx.timeout_s`.
+- `plan()` resolves DNS for gated URL targets (through `check_target`). Tests inject `resolve`.
+**Next:** FX-018 (HTML report) needs no downloads. Then FX-010/FX-011, which need Gitleaks and
+Trivy from the human first.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-018
+**Done:**
+- `src/flawx/report/html.py`: `render_html(scan)`, `write_html(scan, path)`, `format_location`,
+  `is_safe_link`, `CSP`, `NOT_COVERED_BY_DESIGN`. Jinja2 (already a dependency) with autoescape
+  and StrictUndefined.
+- `src/flawx/report/templates/report.html.j2`: one self-contained file with inline CSS, **no
+  JavaScript**, no external assets, and a CSP meta tag of `default-src 'none'`. Sections:
+  - header (grade badge, targets, profile, time, version, scan id);
+  - per-severity summary;
+  - findings, worst first (`sort_findings`) as `<details>` cards; the top 3 start open;
+  - coverage table;
+  - "Not covered": units that were skipped or failed, plus a fixed list of what automated
+    scanning can't check.
+- Untrusted text (evidence, paths, titles, notes) is always escaped. Only http(s) references
+  become links (`rel="noopener noreferrer"`); others such as `javascript:` are shown as text.
+- `tests/unit/test_report_html.py`: 18 tests (sections, order, XSS escaping, self-contained, empty
+  scan, status, location formats, write).
+**In progress / unfinished:** Not wired into the CLI; FX-020 calls `write_html` when `html` is in
+`report.formats`. The hatch wheel includes `report/templates/*.j2` (`packages = ["src/flawx"]`).
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (312 passed, 3 skipped). Manual: the
+demo with Opengrep 2.1.0 went orchestrator → dedupe → grade → `write_html` and produced
+`.flawx/demo-report.html` (25 KB, git-ignored).
+**New deps / pinned tool versions:** none.
+**Gotchas:** No JS on purpose (CSP). If filtering or sorting is wanted later, put it in the
+dashboard (FX-030), not here.
+**Next:** M1's remaining work needs tools: FX-010 (Gitleaks) and FX-011 (Trivy). The human must
+provide them first. Then FX-020 wires `flawx scan` end to end.

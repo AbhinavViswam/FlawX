@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{ csp }}">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlawX report: grade {{ scan.grade.value }}</title>
+<style>
+:root { --fg:#1d2430; --muted:#5b6575; --bg:#f6f7f9; --card:#fff; --line:#dde1e7;
+  --critical:#8b1a1a; --high:#c0392b; --medium:#b9770e; --low:#2e6da4; --info:#5b6575;
+  --A:#1e8449; --B:#52a447; --C:#b9770e; --D:#ca5f15; --E:#c0392b; --F:#8b1a1a; }
+* { box-sizing: border-box; }
+body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--fg); background:var(--bg); }
+main { max-width:1100px; margin:0 auto; padding:24px; }
+header { display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+.grade { font-size:56px; font-weight:700; color:#fff; width:96px; height:96px; border-radius:16px;
+  display:flex; align-items:center; justify-content:center; }
+.grade-A{background:var(--A)} .grade-B{background:var(--B)} .grade-C{background:var(--C)}
+.grade-D{background:var(--D)} .grade-E{background:var(--E)} .grade-F{background:var(--F)}
+h1 { margin:0 0 4px; font-size:24px; }
+h2 { margin:32px 0 12px; font-size:19px; }
+.meta { color:var(--muted); font-size:13px; }
+.meta code { word-break:break-all; }
+.counts { display:flex; gap:12px; flex-wrap:wrap; margin-top:16px; }
+.count { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 16px; min-width:110px; }
+.count b { display:block; font-size:24px; }
+.sev { display:inline-block; color:#fff; border-radius:4px; padding:1px 8px; font-size:12px; font-weight:600; text-transform:uppercase; }
+.sev-critical{background:var(--critical)} .sev-high{background:var(--high)} .sev-medium{background:var(--medium)}
+.sev-low{background:var(--low)} .sev-info{background:var(--info)}
+details.finding { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:8px 0; }
+details.finding > summary { cursor:pointer; padding:10px 14px; display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+details.finding > div { padding:0 14px 14px; border-top:1px solid var(--line); }
+.loc { color:var(--muted); font-family:ui-monospace,Consolas,monospace; font-size:13px; word-break:break-all; }
+.rule { font-family:ui-monospace,Consolas,monospace; font-size:12px; color:var(--muted); }
+pre { background:#0f1720; color:#e6edf3; padding:10px; border-radius:6px; overflow-x:auto; white-space:pre-wrap; word-break:break-word; font-size:13px; }
+dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 16px; margin:12px 0; }
+dt { color:var(--muted); }
+dd { margin:0; }
+table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); vertical-align:top; font-size:14px; }
+th { background:#eef0f4; }
+.st-ran{color:var(--A); font-weight:600} .st-skipped{color:var(--medium); font-weight:600} .st-failed{color:var(--high); font-weight:600}
+.empty { background:var(--card); border:1px dashed var(--line); border-radius:10px; padding:16px; }
+footer { color:var(--muted); font-size:12px; margin:40px 0 8px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="grade grade-{{ scan.grade.value }}" title="Grade">{{ scan.grade.value }}</div>
+  <div>
+    <h1>FlawX security report</h1>
+    <div class="meta">
+      Targets: {% for t in scan.targets %}<code>{{ t }}</code>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}<br>
+      Profile: {{ scan.profile.value }} · Started {{ started }} · Took {{ "%.1f"|format(duration_s) }} s ·
+      FlawX {{ scan.flawx_version }} · Scan <code>{{ scan.id }}</code>
+    </div>
+  </div>
+</header>
+
+<div class="counts" id="summary">
+{% for sev, n in summary.items() %}
+  <div class="count"><span class="sev sev-{{ sev.value }}">{{ sev.value }}</span><b>{{ n }}</b></div>
+{% endfor %}
+</div>
+
+<h2 id="findings">Findings ({{ findings|length }})</h2>
+{% for item in findings %}
+{% set f = item.f %}
+<details class="finding sev-row-{{ f.severity.value }}"{% if loop.index <= 3 %} open{% endif %}>
+  <summary>
+    <span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span>
+    <strong>{{ f.title }}</strong>
+    <span class="loc">{{ item.location }}</span>
+    <span class="rule">{{ f.rule_id }}{% if f.status.value != "new" %} · {{ f.status.value }}{% endif %}</span>
+  </summary>
+  <div>
+    <p>{{ f.description }}</p>
+    {% if f.evidence %}<pre>{{ f.evidence }}</pre>{% endif %}
+    <dl>
+      <dt>Fix</dt><dd>{{ f.remediation }}</dd>
+      <dt>Confidence</dt><dd>{{ f.confidence.value }} (risk {{ item.risk }})</dd>
+      <dt>Category</dt><dd>{{ f.category.value }}</dd>
+      {% if f.cwe %}<dt>CWE</dt><dd>{% for c in f.cwe %}CWE-{{ c }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+      {% if f.owasp %}<dt>OWASP</dt><dd>{{ f.owasp|join(", ") }}</dd>{% endif %}
+      <dt>Found by</dt><dd>{{ f.sources|join(", ") }}{% if f.tool_rule_id %} ({{ f.tool_rule_id }}){% endif %}</dd>
+      {% if item.links %}<dt>References</dt><dd>
+        {% for url, safe in item.links %}{% if safe %}<a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a>{% else %}{{ url }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}
+      </dd>{% endif %}
+      <dt>Fingerprint</dt><dd class="rule">{{ f.fingerprint }}</dd>
+    </dl>
+  </div>
+</details>
+{% else %}
+<p class="empty">No findings. Check the coverage and "Not covered" sections below before reading this as "secure".</p>
+{% endfor %}
+
+<h2 id="coverage">Coverage</h2>
+{% if coverage %}
+<table>
+  <thead><tr><th>Unit</th><th>Status</th><th>Note</th><th>Time</th></tr></thead>
+  <tbody>
+  {% for c in coverage %}
+    <tr><td>{{ c.unit }}</td><td class="st-{{ c.status.value }}">{{ c.status.value }}</td><td>{{ c.note }}</td><td>{{ "%.1f"|format(c.duration_s) }} s</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No units were run.</p>
+{% endif %}
+
+<h2 id="not-covered">Not covered</h2>
+{% if not_run %}
+<p>These checks did <strong>not</strong> run in this scan, so their issues can't appear above:</p>
+<ul>
+{% for c in not_run %}
+  <li><strong>{{ c.unit }}</strong> ({{ c.status.value }}): {{ c.note }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p>Every planned check ran.</p>
+{% endif %}
+<p>Automated scanning can't check these at all:</p>
+<ul>
+{% for item in not_covered_by_design %}
+  <li>{{ item }}</li>
+{% endfor %}
+</ul>
+
+<footer>Generated locally by FlawX {{ scan.flawx_version }}. This file loads nothing from the network.</footer>
+</main>
+</body>
+</html>
