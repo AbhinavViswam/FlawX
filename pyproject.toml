@@ -1,0 +1,71 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flawx"
+version = "0.0.1"
+description = "Local-first, open-source security scanner for web apps: code, dependencies, secrets and running URLs in one report."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.11"
+keywords = ["security", "sast", "dast", "scanner", "appsec", "devsecops"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+  "Environment :: Console",
+]
+# Add runtime dependencies deliberately; record new ones in docs/HANDOFF.md.
+dependencies = [
+  "typer>=0.12",
+  "rich>=13.7",
+  "pydantic>=2.7",
+  "pyyaml>=6.0",
+  "httpx>=0.27",
+  "jinja2>=3.1",
+  "fastapi>=0.111",
+  "uvicorn>=0.30",
+  "dnspython>=2.6",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.2",
+  "pytest-cov>=5.0",
+  "respx>=0.21",
+  "ruff>=0.5",
+  "mypy>=1.10",
+  "types-PyYAML",
+]
+
+[project.scripts]
+flawx = "flawx.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flawx"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S603"]  # subprocess calls are centralised and audited in runners/base.py
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+  "integration: needs real external tools or Docker (skipped by default in CI unit job)",
+]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["flawx"]
+mypy_path = "src"

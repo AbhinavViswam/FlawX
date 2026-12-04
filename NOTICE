@@ -1,0 +1,8 @@
+FlawX
+Copyright 2026 The FlawX Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+FlawX orchestrates third-party security tools that are invoked as separate
+programs and are NOT part of FlawX's source code. Their licenses are listed in
+THIRD_PARTY_NOTICES.md.

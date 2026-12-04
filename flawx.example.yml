@@ -1,0 +1,30 @@
+# flawx.yml: optional project config. Copy to flawx.yml in the scanned project root.
+# The config format is a contract (see AGENTS.md). Changing it requires an ADR.
+
+profile: standard            # quick | standard | deep
+
+code:
+  paths: ["."]
+  exclude: ["node_modules", "dist", ".next", "coverage"]
+  scanners: [opengrep, trivy, gitleaks, osv]
+  git_history: true          # gitleaks scans commit history
+
+url:
+  targets: []                # e.g. ["http://localhost:3000"]
+  active: false              # ZAP active scan / nuclei intrusive. Only allowed on local targets or confirmed-owned domains
+  owned_domains: []          # domains you confirm you are allowed to test actively
+  auth:
+    headers: {}              # e.g. {"Authorization": "Bearer ${FLAWX_TOKEN}"}; env vars are expanded
+    cookies: {}
+
+report:
+  formats: [html, json]      # html | json | sarif | markdown
+  output_dir: .flawx
+
+fail_on: high                # CI exit code != 0 if a NEW finding is at or above this severity
+baseline: .flawx/baseline.json
+
+ai:
+  enabled: false             # off by default; nothing leaves your machine unless enabled
+  provider: ollama           # ollama | anthropic | openai
+  model: ""

@@ -1,0 +1,98 @@
+# Task board
+
+Rules: see AGENTS.md section 2. Claim a task before working on it (`in-progress` + owner + date).
+**Status:** `todo` · `in-progress` · `blocked` · `done`
+Pick the first `todo` task whose **Deps** are all `done`. Tasks in the same milestone with no
+shared files can be done in parallel by different agents.
+
+## M0: Foundation
+
+| ID | Task | Deps | Files | Status | Owner |
+|---|---|---|---|---|---|
+| FX-001 | Bootstrap: `pip install -e .[dev]` works; Typer `app` in cli.py with `flawx version` and placeholder `scan`, `ui`, `doctor`; logging setup; smoke test | — | cli.py, __main__.py, log.py, tests/unit/test_cli.py | todo | |
+| FX-002 | Finding/Location/Scan models exactly per FINDING_SCHEMA.md + fingerprint function | FX-001 | models.py, core/fingerprint.py, tests | todo | |
+| FX-003 | Config: load `flawx.yml` (format = flawx.example.yml) + CLI overrides + env var expansion; validation errors are readable | FX-002 | config.py, tests | todo | |
+| FX-004 | Runner base + ToolResolver (PATH → Docker image → skip), timeouts, `host.docker.internal` rewrite, `UnitResult`; `flawx doctor` lists tool availability | FX-002 | runners/base.py, cli.py (doctor only), tests | todo | |
+| FX-005 | Safety guard: classify target (loopback/private/public), owned_domains + `--i-own-this`, request caps | FX-003 | core/safety.py, tests | todo | |
+
+**Acceptance criteria**
+- FX-001: `flawx version` prints the version; `pytest`, `ruff check` and `mypy` all pass.
+- FX-002: models round-trip JSON; the fingerprint stays stable when only the line number changes; there's a unit test for every Location kind.
+- FX-004: a fake tool on PATH is resolved; the Docker fallback builds the correct argument list (unit-tested without running Docker); a timeout kills the process; doctor output is tested.
+- FX-005: tests for 127.0.0.1, ::1, 10/8, 172.16/12, 192.168/16, localhost, a public domain with and without confirmation, and DNS resolving to a private IP.
+
+## M1: Code scan (v0.1)
+
+| ID | Task | Deps | Files | Status | Owner |
+|---|---|---|---|---|---|
+| FX-010 | Gitleaks adapter (working tree + history) + redaction | FX-004 | runners/gitleaks.py, parsers/gitleaks.py, core/redact.py, fixtures, tests | todo | |
+| FX-011 | Trivy adapter: `fs` (npm deps, licenses) + `config` (Dockerfile/compose) | FX-004 | runners/trivy.py, parsers/trivy.py, fixtures, tests | todo | |
+| FX-012 | Opengrep adapter running `rules/opengrep` | FX-004 | runners/opengrep.py, parsers/opengrep.py, fixtures, tests | todo | |
+| FX-013 | FlawX JS/TS rule pack, first batch: every **Q-profile** FX-JS/FX-NX rule from CHECKS.md, each with a test file | FX-012 | rules/opengrep/** | todo | |
+| FX-014 | Orchestrator: profiles, parallel units, per-unit timeout, coverage list | FX-004, FX-005 | core/orchestrator.py, tests | todo | |
+| FX-015 | Dedupe + scoring + grade | FX-002 | core/dedupe.py, core/scoring.py, tests | todo | |
+| FX-016 | SQLite storage + migrations | FX-002 | storage/**, tests | todo | |
+| FX-017 | JSON + SARIF 2.1.0 output | FX-002 | report/json_out.py, report/sarif.py, tests | todo | |
+| FX-018 | HTML report (single file, no external assets, works offline) incl. coverage + "not covered" section | FX-015 | report/html.py, report/templates/**, tests | todo | |
+| FX-019 | Demo app `demo/vulnerable-express` with ≥1 instance of each Q-profile check + `expected-findings.json` | — | demo/** | todo | |
+| FX-020 | `flawx scan <path>` end-to-end wiring + rich terminal summary + exit codes (`fail_on`) | FX-010..FX-018 | cli.py, tests/integration | todo | |
+| FX-021 | Native project hygiene checks: FX-DEP-004, FX-DEP-005, FX-SEC-003, FX-NX-003 | FX-014 | checks/code/project_hygiene.py, tests | todo | |
+| FX-022 | Rule pack second batch: remaining S-profile FX-JS/FX-NX rules | FX-013 | rules/opengrep/** | todo | |
+
+**Acceptance criteria (M1 overall):** `flawx scan demo/vulnerable-express` finds every entry in
+`expected-findings.json` (integration test), produces HTML+JSON+SARIF, and the SARIF validates against the 2.1.0 schema.
+
+## M2: Dashboard (v0.2)
+| ID | Task | Deps | Status |
+|---|---|---|---|
+| FX-030 | FastAPI app, `flawx ui`, 127.0.0.1 only, per-run CSRF token | FX-016 | todo |
+| FX-031 | Scans list, scan detail, finding detail, filters (severity/category/tool/status) | FX-030 | todo |
+| FX-032 | Triage: ignore (with reason + expiry), mark false positive → writes `.flawxignore` | FX-031, FX-050 | todo |
+| FX-033 | Trend chart across scans (inline SVG, no JS chart library) | FX-031 | todo |
+| FX-034 | Start a scan from the UI with live progress (HTMX polling) | FX-031 | todo |
+
+## M3: URL scan (v0.3)
+| ID | Task | Deps | Status |
+|---|---|---|---|
+| FX-040 | Check base/registry + headers + CSP quality (FX-WEB-001..004, 012) | FX-014 | todo |
+| FX-041 | Cookies (FX-WEB-005) | FX-040 | todo |
+| FX-042 | TLS + HTTPS redirect (FX-WEB-002, 006, 007) | FX-040 | todo |
+| FX-043 | CORS probes (FX-WEB-008) | FX-040 | todo |
+| FX-044 | Exposed files, source maps, dir listing, verbose errors, methods (FX-WEB-009..011, 013, 014) | FX-040 | todo |
+| FX-045 | DNS/email (FX-WEB-021, 022, 024) | FX-040 | todo |
+| FX-046 | Nuclei adapter, curated safe template list (FX-WEB-023, 025) | FX-004 | todo |
+| FX-047 | ZAP baseline adapter (FX-WEB-026) | FX-004 | todo |
+| FX-048 | Client bundle analysis: secrets, internal URLs, outdated libs, SRI, mixed content (FX-WEB-017..020, FX-SEC-004) | FX-040 | todo |
+| FX-049 | GraphQL introspection + Swagger exposure (FX-WEB-015, 016) | FX-040 | todo |
+| FX-039 | `flawx scan --url` end-to-end + demo app served locally in integration test | FX-040..FX-049 | todo |
+
+## M4: CI & distribution (v0.4)
+| ID | Task | Deps | Status |
+|---|---|---|---|
+| FX-050 | Baseline file, new/existing/fixed diff, `.flawxignore` with expiry | FX-015 | todo |
+| FX-051 | Markdown PR summary (new findings only) | FX-050 | todo |
+| FX-052 | `action/action.yml` (to be published from a separate public repo by the human) + SARIF upload docs | FX-051, FX-053 | todo |
+| FX-053 | `docker/Dockerfile`: all tools preinstalled, pinned versions, non-root | FX-020 | todo |
+| FX-054 | Pre-commit hook config (secrets + quick rules) | FX-020 | todo |
+
+## M5: Deep & access control (v0.5)
+| ID | Task | Deps | Status |
+|---|---|---|---|
+| FX-060 | ZAP active scan + authenticated scanning (FX-ACT-001, 005) | FX-047, FX-005 | todo |
+| FX-061 | sqlmap adapter, `--deep` only (FX-ACT-003) | FX-005 | todo |
+| FX-062 | IDOR/BOLA two-session tester from OpenAPI or HAR (FX-AC-001..003) | FX-005 | todo |
+| FX-063 | JWT tampering + login rate-limit check (FX-AC-004, 005) | FX-005 | todo |
+| FX-064 | Route map for Express/Next.js + unauthenticated route inventory (FX-AC-006, FX-NX-002) | FX-014 | todo |
+| FX-065 | Code↔runtime correlation (link URL findings to route handlers) | FX-064 | todo |
+| FX-066 | Nuclei intrusive templates + open redirect probing (FX-ACT-002, 004) | FX-046, FX-005 | todo |
+
+## M6: Extras
+| ID | Task | Deps | Status |
+|---|---|---|---|
+| FX-070 | AI explain/fix (Ollama / BYO key), off by default, redacted input only | FX-020 | todo |
+| FX-071 | `flawx fix --dry-run` safe patches (helmet, cookie flags, dep bumps) | FX-020 | todo |
+| FX-072 | SVG grade badge | FX-015 | todo |
+| FX-073 | Basic dependency reachability (is the package imported?) | FX-011 | todo |
+| FX-074 | osv-scanner adapter + malicious packages + typosquat + deprecated (FX-DEP-002, 003, 006, 007, 009) | FX-004 | todo |
+| FX-075 | `flawx watch` | FX-020 | todo |
+| FX-076 | Container image scan `--image` (FX-CT-007) | FX-011 | todo |
