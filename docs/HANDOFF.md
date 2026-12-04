@@ -383,3 +383,40 @@ image tag `v8.30.1`. No Python deps.
   overrides the project's `.gitleaks.toml`, so the generated config extends it explicitly.
 **Next:** FX-011 (Trivy). The binary is in `tools/trivy_0.77.0_windows-64bit/` and the human
 has downloaded its vulnerability DB. Then FX-020 wires `flawx scan`.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-011
+**Done:**
+- `src/flawx/parsers/trivy.py`:
+  - vulnerabilities → FX-DEP-001 (package location, Trivy severity with UNKNOWN → info, the
+    advisory ID as `tool_rule_id` and key evidence, an upgrade remediation);
+  - failed misconfigurations → FX-CT-001/002/003 through `MISCONFIG_MAP` (catalogue severity);
+    unmapped checks keep the Trivy ID (e.g. `DS-0026`);
+  - `ENV`/`ARG` values are masked for FX-CT-003;
+  - risky licenses (forbidden/restricted/unknown) → FX-DEP-008 (info).
+- `src/flawx/runners/trivy.py`:
+  - one `trivy fs` run with `--scanners vuln,misconfig[,license]`, `--format json`,
+    `--exit-code 0`, and **always `--disable-telemetry --skip-version-check`**;
+  - `code.exclude` → `--skip-dirs` (`x` and `**/x`);
+  - Docker image `aquasec/trivy:0.77.0`, with a persistent cache in `$FLAWX_HOME/cache/trivy`.
+- Orchestrator unit `trivy` (all profiles; licenses are skipped in quick).
+- Fixtures `tests/fixtures/trivy/demo.json` (real, 27 vulns / 5 misconfigs / 75 MIT licenses) and
+  `empty.json`. Tests in `tests/unit/test_parser_trivy.py`, including an integration test.
+- `expected-findings.json`: removed the `requires` from FX-DEP-001 (the lockfile now exists).
+  CHECKS: FX-DEP-001, FX-DEP-008 and FX-CT-001/002/003 are done.
+**In progress / unfinished:** The Docker path is unit-tested for args/resolution only (the image
+was not pulled). FX-CT-004..006 (compose, ADD URL) aren't mapped yet; Trivy has limited compose
+support, so they're likely native checks later.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (368 passed, 5 skipped) ·
+`pytest -m integration` with opengrep + gitleaks + trivy ✅ (5 passed). Full demo via the
+orchestrator: gitleaks 3 + trivy 32 + opengrep 14 = 49 findings, grade F, ~1 s per tool.
+**New deps / pinned tool versions:** Trivy 0.77.0 (binary in `tools/trivy_0.77.0_windows-64bit/`,
+DB downloaded by the human 2026-12-04), image tag `0.77.0`. No Python deps.
+**Gotchas:**
+- Trivy sends anonymous usage data unless `--disable-telemetry` is passed. Never drop that flag
+  (ADR-007).
+- Trivy updates its DB itself when it's older than ~24 h, which needs network. Offline scans fail
+  with a clear error until FX-0xx adds an offline/`--skip-db-update` option. Consider that for
+  FX-020's flags.
+- Trivy reports one finding per advisory, so lodash alone has 6 findings.
+**Next:** FX-020: wire `flawx scan <path>` end to end (orchestrator → dedupe → grade → storage →
+JSON/SARIF/HTML + rich summary + `fail_on` exit codes). That completes the M1 code scan.

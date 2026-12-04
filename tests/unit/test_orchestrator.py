@@ -297,14 +297,14 @@ def test_orchestrator_default_units_include_opengrep_and_gitleaks() -> None:
 def test_orchestrator_scan_units_skips_missing_opengrep(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for module in ("opengrep", "gitleaks"):
+    for module in ("opengrep", "gitleaks", "trivy"):
         monkeypatch.setattr(
             f"flawx.runners.{module}.ToolResolver",
             lambda: ToolResolver(which=lambda name: None, use_docker=False),
         )
     result = scan_units(Config(), tmp_path)
     by_unit = {c.unit: c for c in result.coverage}
-    assert set(by_unit) == {"opengrep", "gitleaks", "gitleaks-history"}
+    assert set(by_unit) == {"opengrep", "gitleaks", "gitleaks-history", "trivy"}
     assert all(c.status is CoverageStatus.SKIPPED for c in result.coverage)
     assert "not a git repository root" in by_unit["gitleaks-history"].note
     assert result.findings == []

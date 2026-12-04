@@ -76,14 +76,14 @@ Severity is the default and may be adjusted by context.
 ## B. Dependencies & supply chain
 | ID | Check | Engine | Sev | Prof | Status |
 |---|---|---|---|---|---|
-| FX-DEP-001 | Known vulnerable npm packages (lockfile) | Trivy | per CVE | Q | planned |
+| FX-DEP-001 | Known vulnerable npm packages (lockfile) | Trivy | per CVE | Q | done |
 | FX-DEP-002 | Second CVE source / cross-check | osv-scanner | per CVE | S | planned |
 | FX-DEP-003 | **Malicious package** (OSV `MAL-` advisories) | osv-scanner | critical | Q | planned |
 | FX-DEP-004 | Missing lockfile | native | medium | Q | planned |
 | FX-DEP-005 | Dependency with `preinstall`/`install`/`postinstall` script | native | low | S | planned |
 | FX-DEP-006 | Possible typosquat (name close to a top npm package) | native | medium | S | planned |
 | FX-DEP-007 | Deprecated / unmaintained package | native | low | S | planned |
-| FX-DEP-008 | Risky license (AGPL/GPL/unknown) in dependencies | Trivy | info | S | planned |
+| FX-DEP-008 | Risky license (AGPL/GPL/unknown) in dependencies | Trivy | info | S | done |
 | FX-DEP-009 | Dependency installed from git URL / tarball / non-registry source | native | low | S | planned |
 
 ## C. Secrets
@@ -98,9 +98,9 @@ Severity is the default and may be adjusted by context.
 ## D. Container & IaC (Trivy config)
 | ID | Check | Sev | Prof | Status |
 |---|---|---|---|---|
-| FX-CT-001 | Dockerfile runs as root (no `USER`) | medium | S | planned |
-| FX-CT-002 | Base image uses `latest` / no tag | low | S | planned |
-| FX-CT-003 | Secrets in `ENV` / `ARG` | high | Q | planned |
+| FX-CT-001 | Dockerfile runs as root (no `USER`) | medium | S | done |
+| FX-CT-002 | Base image uses `latest` / no tag | low | S | done |
+| FX-CT-003 | Secrets in `ENV` / `ARG` | high | Q | done |
 | FX-CT-004 | `ADD` from remote URL | low | S | planned |
 | FX-CT-005 | docker-compose: `privileged`, host network, docker socket mount | high | S | planned |
 | FX-CT-006 | docker-compose: DB ports published to `0.0.0.0` | medium | S | planned |

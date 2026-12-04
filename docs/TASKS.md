@@ -28,7 +28,7 @@ shared files can be done in parallel by different agents.
 | ID | Task | Deps | Files | Status | Owner |
 |---|---|---|---|---|---|
 | FX-010 | Gitleaks adapter (working tree + history) + redaction | FX-004 | runners/gitleaks.py, parsers/gitleaks.py, core/redact.py, fixtures, tests | done | Claude (Opus 5.5) 2026-12-04 |
-| FX-011 | Trivy adapter: `fs` (npm deps, licenses) + `config` (Dockerfile/compose) | FX-004 | runners/trivy.py, parsers/trivy.py, fixtures, tests | todo | |
+| FX-011 | Trivy adapter: `fs` (npm deps, licenses) + `config` (Dockerfile/compose) | FX-004 | runners/trivy.py, parsers/trivy.py, fixtures, tests | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-012 | Opengrep adapter running `rules/opengrep` | FX-004 | runners/opengrep.py, parsers/opengrep.py, fixtures, tests | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-013 | FlawX JS/TS rule pack, first batch: every **Q-profile** FX-JS/FX-NX rule from CHECKS.md, each with a test file | FX-012 | rules/opengrep/** | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-014 | Orchestrator: profiles, parallel units, per-unit timeout, coverage list | FX-004, FX-005 | core/orchestrator.py, tests | done | Claude (Opus 5.5) 2026-12-04 |

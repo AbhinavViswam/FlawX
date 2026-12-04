@@ -250,7 +250,7 @@ def run(
 
 def default_units() -> list[Unit]:
     """Every unit FlawX ships. Adapter/check tasks register theirs here."""
-    from flawx.runners import gitleaks, opengrep
+    from flawx.runners import gitleaks, opengrep, trivy
 
     def run_opengrep(ctx: UnitContext) -> UnitResult:
         if ctx.path is None:  # pragma: no cover - PATH units always get a path
@@ -274,6 +274,16 @@ def default_units() -> list[Unit]:
             ctx.path, exclude=ctx.config.code.exclude, history=True, timeout=ctx.timeout_s
         )
 
+    def run_trivy(ctx: UnitContext) -> UnitResult:
+        if ctx.path is None:  # pragma: no cover - PATH units always get a path
+            return UnitResult(status=CoverageStatus.FAILED, errors=["no path target"])
+        return trivy.run(
+            ctx.path,
+            exclude=ctx.config.code.exclude,
+            licenses=ctx.profile is not Profile.QUICK,
+            timeout=ctx.timeout_s,
+        )
+
     return [
         Unit(
             id=gitleaks.UNIT_ID,
@@ -289,6 +299,13 @@ def default_units() -> list[Unit]:
             profiles=frozenset({Profile.STANDARD, Profile.DEEP}),
             scanner="gitleaks",
             timeout_s=gitleaks.DEFAULT_TIMEOUT_S,
+        ),
+        Unit(
+            id=trivy.UNIT_ID,
+            run=run_trivy,
+            target_kind=TargetKind.PATH,
+            scanner="trivy",
+            timeout_s=trivy.DEFAULT_TIMEOUT_S,
         ),
         Unit(
             id=opengrep.UNIT_ID,
