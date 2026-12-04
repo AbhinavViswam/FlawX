@@ -59,6 +59,13 @@ Pin exact image tags in `runners/<tool>.py` and record them in HANDOFF when they
 - `fingerprint = sha256(rule_id | normalized_location | normalized_key_evidence)`.
   File locations use repo-relative path + rule + snippet hash (not the line number), so a
   finding keeps the same fingerprint when unrelated lines shift.
+- Implementation: `core/fingerprint.py: compute_fingerprint(rule_id, location, key_evidence)`.
+  - Evidence: whitespace is collapsed, then hashed.
+  - URLs: lowercase scheme and host, default port dropped, fragment dropped, and the query reduced to
+    the sorted parameter **names**.
+  - Packages: ecosystem, name, version and manifest path.
+  - Domains: lowercased, trailing dot removed.
+  - A file finding **without** key evidence falls back to `line_start` (ADR-009).
 - Dedupe merges findings that share `(category, cwe, location)` across tools. It keeps the highest
   severity and confidence and lists every tool in `sources`.
 
@@ -81,3 +88,16 @@ must not be vulnerable to CSRF).
 A gated unit runs only if the target host resolves to loopback/private ranges **or** the domain is
 in `url.owned_domains` **and** the user passed `--i-own-this` (or confirmed interactively).
 Gated scans also get rate limits and request caps.
+
+Implementation: `core/safety.py`.
+- `check_target(url, owned_domains, confirmed)` returns a `SafetyDecision`.
+- A hostname counts as local only if **every** address it resolves to is loopback, RFC 1918,
+  IPv6 ULA or link-local. A host with any public address counts as public.
+- Unresolvable hosts are denied.
+- Owned domains match exactly or as a parent domain (`api.example.com` is covered by
+  `example.com`; `evilexample.com` is not).
+- Allowed decisions carry `RequestLimits`:
+  - local targets: 50 req/s, at most 20,000 requests;
+  - owned public targets: 5 req/s, at most 5,000 requests.
+- Gated units spend these limits through `RequestBudget.acquire()`.
+- The CLI/orchestrator owns `--i-own-this` and the interactive prompt, and passes `confirmed`.

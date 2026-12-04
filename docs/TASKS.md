@@ -9,11 +9,13 @@ shared files can be done in parallel by different agents.
 
 | ID | Task | Deps | Files | Status | Owner |
 |---|---|---|---|---|---|
-| FX-001 | Bootstrap: `pip install -e .[dev]` works; Typer `app` in cli.py with `flawx version` and placeholder `scan`, `ui`, `doctor`; logging setup; smoke test | — | cli.py, __main__.py, log.py, tests/unit/test_cli.py | todo | |
-| FX-002 | Finding/Location/Scan models exactly per FINDING_SCHEMA.md + fingerprint function | FX-001 | models.py, core/fingerprint.py, tests | todo | |
-| FX-003 | Config: load `flawx.yml` (format = flawx.example.yml) + CLI overrides + env var expansion; validation errors are readable | FX-002 | config.py, tests | todo | |
-| FX-004 | Runner base + ToolResolver (PATH → Docker image → skip), timeouts, `host.docker.internal` rewrite, `UnitResult`; `flawx doctor` lists tool availability | FX-002 | runners/base.py, cli.py (doctor only), tests | todo | |
-| FX-005 | Safety guard: classify target (loopback/private/public), owned_domains + `--i-own-this`, request caps | FX-003 | core/safety.py, tests | todo | |
+| FX-001 | Bootstrap: `pip install -e .[dev]` works; Typer `app` in cli.py with `flawx version` and placeholder `scan`, `ui`, `doctor`; logging setup; smoke test | — | cli.py, __main__.py, log.py, tests/unit/test_cli.py | done | Claude (Opus 5.5) 2026-12-04 |
+| FX-002 | Finding/Location/Scan models exactly per FINDING_SCHEMA.md + fingerprint function | FX-001 | models.py, core/fingerprint.py, tests | done | Claude (Opus 5.5) 2026-12-04 |
+| FX-003 | Config: load `flawx.yml` (format = flawx.example.yml) + CLI overrides + env var expansion; validation errors are readable | FX-002 | config.py, tests | done | Claude (Opus 5.5) 2026-12-04 |
+| FX-004 | Runner base + ToolResolver (PATH → Docker image → skip), timeouts, `host.docker.internal` rewrite, `UnitResult`; `flawx doctor` lists tool availability | FX-002 | runners/base.py, cli.py (doctor only), tests | done | Claude (Opus 5.5) 2026-12-04 |
+| FX-005 | Safety guard: classify target (loopback/private/public), owned_domains + `--i-own-this`, request caps | FX-003 | core/safety.py, tests | done | Claude (Opus 5.5) 2026-12-04 |
+| FX-006 | ToolResolver: detect the tool version (`<bin> version`) and skip binaries outside the supported range, with a coverage note; show versions in `flawx doctor` | FX-004 | runners/base.py, cli.py (doctor only), tests | todo | |
+| FX-007 | `run_command` timeout: kill the whole process tree on Windows (e.g. `.bat` wrappers or tools that spawn children), not just the direct child; and keep secrets out of `docker run -e` argv (use `--env-file` in a temp file) | FX-004 | runners/base.py, tests | todo | |
 
 **Acceptance criteria**
 - FX-001: `flawx version` prints the version; `pytest`, `ruff check` and `mypy` all pass.

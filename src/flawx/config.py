@@ -1,1 +1,181 @@
-"""Loads flawx.yml + CLI overrides into a validated Config model. Task: FX-003."""
+"""Loads flawx.yml + CLI overrides into a validated Config model. Task: FX-003.
+
+The `flawx.yml` format is a CONTRACT: it is exactly `flawx.example.yml` at the repo root, and the
+defaults below equal that file's values (a unit test enforces this). Unknown keys are errors so
+typos are caught instead of being silently ignored.
+
+Load order: YAML file -> `${VAR}` expansion in string values -> dotted-key CLI overrides ->
+validation.
+Relative paths (`output_dir`, `baseline`, `code.paths`) are relative to the scanned project root;
+consumers resolve them.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from flawx.models import Profile, Severity
+
+CONFIG_FILENAME = "flawx.yml"
+
+CodeScanner = Literal["opengrep", "trivy", "gitleaks", "osv"]
+ReportFormat = Literal["html", "json", "sarif", "markdown"]
+AiProvider = Literal["ollama", "anthropic", "openai"]
+
+
+def _default_scanners() -> list[CodeScanner]:
+    return ["opengrep", "trivy", "gitleaks", "osv"]
+
+
+def _default_formats() -> list[ReportFormat]:
+    return ["html", "json"]
+
+
+_ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+class ConfigError(Exception):
+    """Config could not be loaded. The message is meant to be shown to the user as-is."""
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class CodeConfig(_Section):
+    paths: list[str] = Field(default_factory=lambda: ["."])
+    exclude: list[str] = Field(
+        default_factory=lambda: ["node_modules", "dist", ".next", "coverage"]
+    )
+    scanners: list[CodeScanner] = Field(default_factory=_default_scanners)
+    git_history: bool = True
+
+
+class AuthConfig(_Section):
+    headers: dict[str, str] = Field(default_factory=dict)
+    cookies: dict[str, str] = Field(default_factory=dict)
+
+
+class UrlConfig(_Section):
+    targets: list[str] = Field(default_factory=list)
+    active: bool = False
+    owned_domains: list[str] = Field(default_factory=list)
+    auth: AuthConfig = Field(default_factory=AuthConfig)
+
+
+class ReportConfig(_Section):
+    formats: list[ReportFormat] = Field(default_factory=_default_formats)
+    output_dir: Path = Path(".flawx")
+
+
+class AiConfig(_Section):
+    enabled: bool = False
+    provider: AiProvider = "ollama"
+    model: str = ""
+
+
+class Config(_Section):
+    profile: Profile = Profile.STANDARD
+    code: CodeConfig = Field(default_factory=CodeConfig)
+    url: UrlConfig = Field(default_factory=UrlConfig)
+    report: ReportConfig = Field(default_factory=ReportConfig)
+    fail_on: Severity = Severity.HIGH
+    baseline: Path = Path(".flawx/baseline.json")
+    ai: AiConfig = Field(default_factory=AiConfig)
+
+
+def load_config(
+    project_root: Path,
+    config_path: Path | None = None,
+    overrides: Mapping[str, Any] | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Config:
+    """Build a Config from `flawx.yml` (if any), env vars and CLI overrides.
+
+    - `config_path`: explicit file; must exist. Otherwise `<project_root>/flawx.yml` is used
+      if present.
+    - `overrides`: dotted keys, e.g. `{"profile": "deep", "url.targets": ["http://localhost:3000"]}`.
+      They win over the file and are not env-expanded.
+    - `env`: environment for `${VAR}` expansion (defaults to `os.environ`).
+    """
+    environ = os.environ if env is None else env
+    source = "defaults"
+    raw: dict[str, Any] = {}
+
+    path = config_path if config_path is not None else project_root / CONFIG_FILENAME
+    if config_path is not None and not config_path.is_file():
+        raise ConfigError(f"Config file not found: {config_path}")
+    if path.is_file():
+        source = path.name
+        raw = _read_yaml(path)
+        raw = _expand_env(raw, environ, source, ())
+
+    for dotted, value in (overrides or {}).items():
+        _set_dotted(raw, dotted, value)
+
+    try:
+        return Config.model_validate(raw)
+    except ValidationError as exc:
+        raise ConfigError(_format_validation_error(exc, source)) from exc
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path.name}: invalid YAML: {exc}") from exc
+    except OSError as exc:
+        raise ConfigError(f"{path.name}: cannot read file: {exc}") from exc
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path.name}: top level must be a mapping of settings")
+    return data
+
+
+def _expand_env(value: Any, env: Mapping[str, str], source: str, loc: tuple[str, ...]) -> Any:
+    if isinstance(value, str):
+
+        def replace(match: re.Match[str]) -> str:
+            name = match.group(1)
+            if name not in env:
+                where = ".".join(loc) or "(root)"
+                raise ConfigError(f"{source}: {where}: environment variable '{name}' is not set")
+            return env[name]
+
+        return _ENV_PATTERN.sub(replace, value)
+    if isinstance(value, dict):
+        return {k: _expand_env(v, env, source, (*loc, str(k))) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_expand_env(v, env, source, (*loc, str(i))) for i, v in enumerate(value)]
+    return value
+
+
+def _set_dotted(data: dict[str, Any], dotted: str, value: Any) -> None:
+    keys = dotted.split(".")
+    node = data
+    for key in keys[:-1]:
+        child = node.get(key)
+        if not isinstance(child, dict):
+            child = {}
+            node[key] = child
+        node = child
+    node[keys[-1]] = value
+
+
+def _format_validation_error(exc: ValidationError, source: str) -> str:
+    lines = [f"Invalid configuration ({source}):"]
+    for error in exc.errors():
+        where = ".".join(str(part) for part in error["loc"]) or "(root)"
+        message = error["msg"]
+        if error["type"] == "extra_forbidden":
+            message = "unknown setting (check the spelling against flawx.example.yml)"
+        lines.append(f"  {source}: {where}: {message}")
+    return "\n".join(lines)

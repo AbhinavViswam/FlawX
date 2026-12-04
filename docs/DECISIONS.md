@@ -50,3 +50,15 @@ Decision: No telemetry. Network use is limited to the scans the user asked for a
 ## ADR-008: License Apache-2.0
 Date: 2026-12-04 · Status: accepted · Author: human
 Decision: FlawX is open source under Apache-2.0. The first target stack is JS/TS; the interface is a CLI plus a local web dashboard.
+
+## ADR-009: Fingerprint falls back to the line number only when there is no key evidence
+Date: 2026-12-04 · Status: accepted · Author: Claude (Opus 5.5)
+Context: Fingerprints leave out line numbers so they survive line shifts. Some file findings have no
+snippet, for example a whole-file check or a tool that reports no code. Without a snippet, every
+finding of one rule in one file would share a fingerprint, and dedupe and baselines would merge them.
+Decision: `compute_fingerprint` includes `line_start` for **file** locations only when the key
+evidence is empty. Producers should pass a stable key evidence (for example the matched snippet or
+the secret's rule and redacted value) whenever they have one.
+Consequences: Evidence-less file findings change fingerprint when their line moves; they will show up
+as fixed + new in a baseline diff. Adapters should prefer providing key evidence.
+

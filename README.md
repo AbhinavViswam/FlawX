@@ -26,6 +26,16 @@ First supported stack: **JavaScript/TypeScript** (Node, Express, Next.js, React)
 Only scan systems you own or have explicit permission to test. Active scans are restricted to
 local targets unless you confirm ownership.
 
+## Development
+```bash
+python -m venv .venv
+.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+pip install -e ".[dev]"
+ruff check . && ruff format --check . && mypy && pytest
+flawx version
+flawx doctor                       # which external tools are available (binary / Docker / missing)
+```
+
 ## Contributing / agents
 Read [AGENTS.md](AGENTS.md) first.
 
