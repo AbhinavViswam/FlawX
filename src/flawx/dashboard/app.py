@@ -18,19 +18,21 @@ import hmac
 import secrets
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
 from flawx import __version__
 from flawx.core.scoring import risk_score
 from flawx.dashboard.filters import FindingFilter, options_for
-from flawx.models import Scan, Severity
+from flawx.dashboard.jobs import JobState, ScanBusyError, ScanJob, ScanManager, UnitsFactory
+from flawx.models import Profile, Scan, Severity
 from flawx.report.html import CSP as REPORT_CSP
 from flawx.report.html import format_location, is_safe_link, render_html
 from flawx.storage.db import Store, default_db_path
@@ -73,6 +75,7 @@ def create_app(
     port: int = DEFAULT_PORT,
     token: str | None = None,
     allowed_hosts: Iterable[str] | None = None,
+    units: UnitsFactory | None = None,
 ) -> FastAPI:
     """Build the dashboard. `allowed_hosts` defaults to 127.0.0.1/localhost on `port`."""
     hosts = frozenset(allowed_hosts) if allowed_hosts is not None else local_hosts(port)
@@ -85,6 +88,8 @@ def create_app(
     )
     app.state.csrf_token = csrf_token
     app.state.db_path = database
+    scans = ScanManager(database, units)
+    app.state.scans = scans
     app.mount("/static", StaticFiles(packages=[("flawx.dashboard", "static")]), name="static")
 
     @app.middleware("http")
@@ -110,19 +115,68 @@ def create_app(
     def healthz() -> str:
         return "ok"
 
-    @app.get("/", response_class=HTMLResponse)
-    def index(target: str | None = None) -> HTMLResponse:
+    def history_page(
+        target: str | None = None,
+        error: str | None = None,
+        form_path: str = "",
+        form_profile: str = "",
+        status_code: int = 200,
+    ) -> HTMLResponse:
         with store() as db:
-            scans = db.list_scans(target=target, limit=HISTORY_LIMIT)
+            history = db.list_scans(target=target, limit=HISTORY_LIMIT)
         html = _templates.get_template("index.html.j2").render(
-            scans=scans,
+            scans=history,
             target=target,
             severities=list(Severity),
+            profiles=list(Profile),
+            active_job=scans.active(),
+            error=error,
+            form_path=form_path,
+            form_profile=form_profile,
             version=__version__,
             db_path=str(database),
             csrf_token=csrf_token,
         )
-        return HTMLResponse(html)
+        return HTMLResponse(html, status_code=status_code)
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(target: str | None = None) -> HTMLResponse:
+        return history_page(target=target)
+
+    @app.post("/scans/new", response_class=HTMLResponse)
+    async def start_scan(request: Request) -> Response:
+        form = parse_qs((await request.body()).decode("utf-8", errors="replace"))
+        raw_path = (form.get("path") or [""])[0].strip().strip('"')
+        raw_profile = (form.get("profile") or [""])[0]
+        profile = Profile(raw_profile) if raw_profile in {p.value for p in Profile} else None
+        try:
+            job = scans.start(Path(raw_path), profile) if raw_path else None
+            if job is None:
+                raise ValueError("Enter the folder to scan.")
+        except (ValueError, ScanBusyError) as exc:
+            return history_page(
+                error=str(exc), form_path=raw_path, form_profile=raw_profile, status_code=400
+            )
+        return RedirectResponse(f"/jobs/{job.id}", status_code=303)
+
+    def job_or_404(job_id: str) -> ScanJob:
+        job = scans.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Scan job not found")
+        return job
+
+    @app.get("/jobs/{job_id}", response_class=HTMLResponse)
+    def job_page(job_id: str) -> HTMLResponse:
+        return render("job.html.j2", job=job_or_404(job_id), now=datetime.now(UTC))
+
+    @app.get("/jobs/{job_id}/status", response_class=HTMLResponse)
+    def job_status(job_id: str) -> HTMLResponse:
+        job = job_or_404(job_id)
+        html = _templates.get_template("job_status.html.j2").render(job=job, now=datetime.now(UTC))
+        response = HTMLResponse(html)
+        if job.state is JobState.DONE and job.scan_id:
+            response.headers["HX-Redirect"] = f"/scans/{job.scan_id}"
+        return response
 
     def render(template: str, **context: object) -> HTMLResponse:
         html = _templates.get_template(template).render(

@@ -31,6 +31,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from typing import Protocol
 
 from flawx.config import Config
 from flawx.core.safety import ResolveFn, SafetyDecision, check_target, system_resolve
@@ -75,6 +76,14 @@ class Unit:
     gated: bool = False
     scanner: str | None = None  # name in `code.scanners` that switches this unit on/off
     timeout_s: float = DEFAULT_UNIT_TIMEOUT_S
+
+
+class ProgressListener(Protocol):
+    """Optional callbacks for live progress (the dashboard uses them). Must not raise."""
+
+    def planned(self, labels: list[str], skipped: list[CoverageEntry]) -> None: ...
+
+    def unit_done(self, entry: CoverageEntry) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -199,6 +208,7 @@ def run(
     *,
     max_workers: int = DEFAULT_MAX_WORKERS,
     grace_s: float = TIMEOUT_GRACE_S,
+    progress: ProgressListener | None = None,
 ) -> OrchestratorResult:
     """Run the planned jobs in parallel. Never raises because of a unit."""
     jobs = scan_plan.jobs
@@ -208,7 +218,20 @@ def run(
 
     def record(key: int, result: UnitResult) -> None:
         with lock:
-            outcomes.setdefault(key, result)
+            if key in outcomes:
+                return
+            outcomes[key] = result
+        if progress is not None:
+            try:
+                progress.unit_done(_entry(jobs[key], result))
+            except Exception:  # a broken listener must never break the scan
+                log.exception("progress listener failed")
+
+    if progress is not None:
+        try:
+            progress.planned([job.label for job in jobs], list(scan_plan.skipped))
+        except Exception:
+            log.exception("progress listener failed")
 
     executor = ThreadPoolExecutor(max_workers=max(1, max_workers), thread_name_prefix="flawx-unit")
     try:
@@ -326,6 +349,7 @@ def scan_units(
     confirmed: bool = False,
     resolve: ResolveFn = system_resolve,
     max_workers: int = DEFAULT_MAX_WORKERS,
+    progress: ProgressListener | None = None,
 ) -> OrchestratorResult:
     """Plan and run: code paths from `code.paths`, URLs from `url.targets`."""
     scan_plan = plan(
@@ -337,4 +361,4 @@ def scan_units(
         confirmed=confirmed,
         resolve=resolve,
     )
-    return run(scan_plan, max_workers=max_workers)
+    return run(scan_plan, max_workers=max_workers, progress=progress)

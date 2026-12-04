@@ -6,6 +6,9 @@
 <meta name="referrer" content="no-referrer">
 <title>{% block title %}FlawX{% endblock %}</title>
 <link rel="stylesheet" href="/static/flawx.css">
+<meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "selfRequestsOnly": true, "historyCacheSize": 0}'>
+<script src="/static/htmx.min.js" defer></script>
+{% block head %}{% endblock %}
 </head>
 <body>
 <nav>

@@ -4,6 +4,21 @@
 <h1>Scan history{% if target %} for <code>{{ target }}</code>{% endif %}</h1>
 {% if target %}<p><a href="/">Show all projects</a></p>{% endif %}
 
+{% if active_job %}
+<p class="notice">A scan is running: <a href="/jobs/{{ active_job.id }}"><code>{{ active_job.path }}</code></a></p>
+{% endif %}
+<form class="new-scan" method="post" action="/scans/new">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label for="scan-path">Scan a folder</label>
+  <input id="scan-path" type="text" name="path" value="{{ form_path }}" placeholder="C:\code\my-app" required>
+  <select name="profile" aria-label="Profile">
+    <option value=""{% if not form_profile %} selected{% endif %}>profile from flawx.yml (default: standard)</option>
+    {% for p in profiles %}<option value="{{ p.value }}"{% if form_profile == p.value %} selected{% endif %}>{{ p.value }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="button">Scan</button>
+</form>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
 {% if scans %}
 <table class="scans">
   <thead>
@@ -30,9 +45,7 @@
 {% else %}
 <div class="empty">
   <h2>No scans yet</h2>
-  <p>Run a scan from a terminal, then reload this page:</p>
-  <pre>flawx scan C:\path\to\your\project</pre>
-  <p class="muted">Starting scans from this page is coming soon.</p>
+  <p>Enter a project folder above and press <b>Scan</b>, or run <code>flawx scan C:\path\to\project</code> in a terminal.</p>
 </div>
 {% endif %}
 {% endblock %}

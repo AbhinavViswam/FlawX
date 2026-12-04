@@ -146,7 +146,14 @@ opened per request. Pages so far: `/` (history, `?target=` filter), `/scans/{id}
 stored scan rendered by `report/html`) and `/healthz`. FX-031 added `/scans/{id}` (findings table with GET-form
 filters: severity, category, tool, status and text search; OR within a field, AND across fields;
 `dashboard/filters.py`) and `/scans/{id}/findings/{fingerprint}` (full detail plus "seen in N
-scans" through `Store.finding_history`).
+scans" through `Store.finding_history`). FX-034 added starting scans: `POST /scans/new` (CSRF form) →
+`dashboard/jobs.py: ScanManager` runs `core.pipeline.run_scan` in a background thread, one scan
+at a time, saves to the history, and **never writes report files into the scanned project**.
+`/jobs/{id}` polls `/jobs/{id}/status` every second via HTMX (`hx-get`, a vendored
+`static/htmx.min.js` 2.0.11, with `allowEval`/`allowScriptTags` off and `selfRequestsOnly` on), and
+the finished status sends `HX-Redirect` to the scan page. Without JS, a `<noscript>` meta refresh
+does the same. Progress comes from the orchestrator's `ProgressListener` (`planned`,
+`unit_done`).
 
 ## Safety guard (ADR-006)
 A gated unit runs only if the target host resolves to loopback/private ranges **or** the domain is

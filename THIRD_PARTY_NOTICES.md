@@ -17,3 +17,10 @@ tool's official Docker image). FlawX does not copy or link their source code.
 
 ## Python dependencies
 Python dependencies are listed in `pyproject.toml`. All use permissive licenses (MIT, BSD or Apache-2.0).
+
+## Bundled files
+These files are copied into FlawX unmodified and shipped with it, so the dashboard works offline.
+
+| File | Project | Version | License | Source |
+|---|---|---|---|---|
+| `src/flawx/dashboard/static/htmx.min.js` | [htmx](https://github.com/bigskysoftware/htmx) | 2.0.11 | 0BSD (Zero-Clause BSD) | npm `htmx.org@2.0.11`, `package/dist/htmx.min.js`; tarball integrity `sha512-Thx/WtpeOQqSrqBCw/A1cwGJGg4UrVa3+sW0GmrM3p4gJgO89ecH4qtbnyzDDWFvBTqjnIMCgELTNt636dtamA==` |

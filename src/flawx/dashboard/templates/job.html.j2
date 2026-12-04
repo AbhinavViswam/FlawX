@@ -1,0 +1,8 @@
+{% extends "base.html.j2" %}
+{% block title %}FlawX: scanning {{ job.path.name }}{% endblock %}
+{% block head %}<noscript><meta http-equiv="refresh" content="2"></noscript>{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">History</a> › Scan in progress</p>
+<h1>Scanning <code>{{ job.path }}</code></h1>
+{% include "job_status.html.j2" %}
+{% endblock %}

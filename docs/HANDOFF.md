@@ -536,3 +536,41 @@ no secrets.
 HTMX (htmx.min.js, a pinned version from the official release) into
 `src/flawx/dashboard/static/`. Alternatively, FX-032 triage needs no download, but it depends on
 FX-050 (baseline/.flawxignore).
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-034
+**Done:**
+- **HTMX 2.0.11 vendored** at `src/flawx/dashboard/static/htmx.min.js` (committed, not in
+  `tools/`). The human **explicitly asked the agent to download it this one time** (an exception to
+  AGENTS.md rule 10). Source: npm `htmx.org@2.0.11` tarball; integrity sha512 was verified against
+  the registry; 0BSD. It's recorded in THIRD_PARTY_NOTICES.md ("Bundled files"). File sha256:
+  `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717`.
+- `core/orchestrator.py`: an optional `ProgressListener` (`planned(labels, skipped)`,
+  `unit_done(entry)`) on `run()`/`scan_units()`. It's additive; listener errors are logged and
+  never break a scan. `core/pipeline.run_scan(progress=...)` passes it through.
+- `dashboard/jobs.py`: `ScanManager` (one scan at a time, background thread, saves to the
+  history, no report files in the project; path/config validation gives readable errors) and
+  `ScanJob` (thread-safe snapshot).
+- `dashboard/app.py`:
+  - `POST /scans/new` (form parsed with urllib; CSRF + Origin enforced by the middleware; 303 to
+    the job page; 400 with the error, and the form keeps the typed input);
+  - `/jobs/{id}` and `/jobs/{id}/status` (HTMX polling every 1 s; `HX-Redirect` to the scan
+    when done).
+  - `create_app(units=...)` lets tests inject fake units.
+- Templates: base (htmx + the safe `htmx-config` meta), index ("Scan a folder" form, a running-scan
+  notice), `job.html.j2` and `job_status.html.j2`. CSS additions.
+- `tests/unit/test_dashboard_scans.py`: 13 tests (manager run/save/no project writes, bad path,
+  bad config, one-at-a-time, crash; routes: form + token + htmx config, local htmx file, full flow
+  with HX-Redirect, polling while running, busy error, CSRF/Origin, input errors, 404).
+**In progress / unfinished:** FX-032 (triage; depends on FX-050) and FX-033 (trend chart).
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (432 passed, 6 skipped). Live: a real
+uvicorn plus a real POST with the token started a demo scan; the status went "1 of 4", then "3 of 4",
+then HX-Redirect → 49 findings, grade F in about 1 s. The UI scan wrote nothing into the demo folder
+(an older `demo/.flawx/` from a terminal scan at 19:20 belongs to the human and was left alone).
+**New deps / pinned tool versions:** htmx 2.0.11 (bundled JS, see above). No Python deps.
+**Gotchas:**
+- The scanners must be on PATH in the terminal that runs `flawx ui`; otherwise UI scans show them
+  as skipped.
+- htmx can eval strings (`hx-on`, `js:`). Our CSP has no `unsafe-eval` and `allowEval` is false;
+  keep it that way.
+**Next:** FX-033 (trend chart, inline SVG, no download), or M1 leftovers: FX-021 (native hygiene
+checks), FX-022 (more rules), FX-050 (baseline → unlocks FX-032 triage).

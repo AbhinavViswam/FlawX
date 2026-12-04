@@ -56,7 +56,7 @@ shared files can be done in parallel by different agents.
 | FX-031 | Scans list, scan detail, finding detail, filters (severity/category/tool/status) | FX-030 | done (Claude (Opus 5.5) 2026-12-04) |
 | FX-032 | Triage: ignore (with reason + expiry), mark false positive → writes `.flawxignore` | FX-031, FX-050 | todo |
 | FX-033 | Trend chart across scans (inline SVG, no JS chart library) | FX-031 | todo |
-| FX-034 | Start a scan from the UI with live progress (HTMX polling) | FX-031 | todo |
+| FX-034 | Start a scan from the UI with live progress (HTMX polling) | FX-031 | done (Claude (Opus 5.5) 2026-12-04) |
 
 ## M3: URL scan (v0.3)
 | ID | Task | Deps | Status |

@@ -1,0 +1,36 @@
+<div id="job-status" class="card"{% if job.state.value == "running" %} hx-get="/jobs/{{ job.id }}/status" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  {% set elapsed = ((job.finished_at or now) - job.started_at).total_seconds() %}
+  {% if job.state.value == "running" %}
+    <h2>Running… <span class="muted">{{ "%.0f"|format(elapsed) }} s</span></h2>
+    {% if job.planned %}
+    <progress max="{{ job.planned|length }}" value="{{ job.done|length }}"></progress>
+    <span class="muted">{{ job.done|length }} of {{ job.planned|length }} checks finished</span>
+    {% else %}
+    <p class="muted">Planning which checks to run…</p>
+    {% endif %}
+  {% elif job.state.value == "done" %}
+    <h2>Done in {{ "%.0f"|format(elapsed) }} s</h2>
+    <p><a class="button" href="/scans/{{ job.scan_id }}">Open the results</a></p>
+  {% else %}
+    <h2>The scan failed</h2>
+    <p class="error">{{ job.error }}</p>
+    <p><a href="/">Back to history</a></p>
+  {% endif %}
+
+  <table class="findings">
+    <thead><tr><th>Check</th><th>Status</th><th>Time</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for e in job.done %}
+      <tr><td>{{ e.unit }}</td><td class="st-{{ e.status.value }}">{{ e.status.value }}</td><td>{{ "%.1f"|format(e.duration_s) }} s</td><td>{{ e.note }}</td></tr>
+    {% endfor %}
+    {% if job.state.value == "running" %}
+    {% for label in job.running_units %}
+      <tr><td>{{ label }}</td><td class="muted">running…</td><td></td><td></td></tr>
+    {% endfor %}
+    {% endif %}
+    {% for e in job.skipped %}
+      <tr><td>{{ e.unit }}</td><td class="st-skipped">skipped</td><td></td><td>{{ e.note }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>

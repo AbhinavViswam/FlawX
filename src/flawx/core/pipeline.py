@@ -16,7 +16,7 @@ from pathlib import Path
 
 from flawx.config import Config, ReportFormat
 from flawx.core.dedupe import dedupe
-from flawx.core.orchestrator import Unit, scan_units
+from flawx.core.orchestrator import ProgressListener, Unit, scan_units
 from flawx.core.safety import ResolveFn, system_resolve
 from flawx.core.scoring import grade, is_active, sort_findings, summarize
 from flawx.models import CoverageStatus, Finding, FindingStatus, Profile, Scan, Severity
@@ -64,12 +64,19 @@ def run_scan(
     units: Sequence[Unit] | None = None,
     store: Store | None = None,
     resolve: ResolveFn = system_resolve,
+    progress: ProgressListener | None = None,
 ) -> ScanOutcome:
     """Run every planned unit, merge and grade the findings, and save the scan if `store`."""
     root = project_root.resolve()
     started = datetime.now(UTC)
     result = scan_units(
-        config, root, units=units, profile=profile, confirmed=confirmed, resolve=resolve
+        config,
+        root,
+        units=units,
+        profile=profile,
+        confirmed=confirmed,
+        resolve=resolve,
+        progress=progress,
     )
     findings = dedupe(result.findings)
     if store is not None:
