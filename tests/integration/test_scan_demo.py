@@ -41,8 +41,15 @@ def matches(finding: dict[str, Any], entry: dict[str, Any]) -> bool:
     return True
 
 
+def demo_state() -> dict[str, float]:
+    """Files under the demo's .flawx folder with their modification times (may be empty)."""
+    folder = DEMO / ".flawx"
+    return {p.name: p.stat().st_mtime for p in folder.iterdir()} if folder.is_dir() else {}
+
+
 def test_scan_demo_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FLAWX_HOME", str(tmp_path / "home"))
+    before = demo_state()
     out = tmp_path / "reports"
     result = CliRunner().invoke(
         app, ["scan", str(DEMO), "-o", str(out), "-f", "html", "-f", "json", "-f", "sarif"]
@@ -73,4 +80,4 @@ def test_scan_demo_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert "flawx-demo-fake-npm-token" not in raw  # Trivy Dockerfile findings are redacted
     for secret in ("jwt", "session", "cookie"):  # Opengrep FX-JS-032 findings (FX-027)
         assert f"flawx-demo-fake-{secret}-secret" not in raw
-    assert not (DEMO / ".flawx").exists()
+    assert demo_state() == before  # -o was given: the scan wrote nothing into the demo

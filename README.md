@@ -30,11 +30,24 @@ flawx scan ./my-app -p quick -f sarif         # quick profile, SARIF for GitHub 
 flawx scan ./my-app --fail-on critical        # CI: only fail on critical findings
 ```
 Options: `--profile/-p quick|standard|deep`, `--config/-c FILE`, `--format/-f html|json|sarif`
-(repeatable), `--output/-o DIR`, `--fail-on SEVERITY`, `--url URL`, `--i-own-this`, `--no-save`.
+(repeatable), `--output/-o DIR`, `--fail-on SEVERITY`, `--url URL`, `--i-own-this`, `--no-save`,
+`--update-baseline`.
 
 Exit codes: **0** no finding at or above `fail_on` (default `high`) · **1** there is one ·
 **2** error (bad path or config) or nothing was scanned (no tools found). Every scan is also saved
 to the local history in `~/.flawx/flawx.db` (`FLAWX_HOME` changes the folder) unless you pass `--no-save`.
+
+### Adopting FlawX in an existing project (baseline + ignore)
+```bash
+flawx scan . --update-baseline      # accept today's findings (writes .flawx/baseline.json)
+flawx scan .                        # later: shows new / existing / fixed; CI fails only on NEW ones
+```
+Accept a specific risk or false positive in `.flawxignore` at the project root (commit it):
+```
+# <fingerprint | rule id | CVE/tool rule>  [path glob]  reason="..."  expires=YYYY-MM-DD
+FX-JS-032  test/**        reason="fake keys used by tests"
+CVE-2020-8203             reason="lodash.template is never called"  expires=2027-03-31
+```
 
 ## Dashboard (works now)
 ```bash
@@ -42,8 +55,9 @@ flawx ui                     # opens http://127.0.0.1:7878 in your browser; Ctrl
 flawx ui --port 8000 --no-browser
 ```
 Shows your scan history (everything `flawx scan` saved). Open a scan to filter its findings by
-severity, category, tool, status or text, open any finding for its details and fix, and see in
-which earlier scans it appeared. Click a project path to see its **trend chart** (findings per severity and the grade across
+severity, category, tool, status or text, open any finding for its details and fix, see in
+which earlier scans it appeared, or **Ignore** it (accepted risk or false positive, with a reason
+and optional expiry), which adds a rule to the project's `.flawxignore`. Click a project path to see its **trend chart** (findings per severity and the grade across
 scans). Or type a folder into **Scan a folder** to start a scan right from the
 dashboard and watch each tool finish live. Start `flawx ui` from a terminal where the scanners are
 on PATH (`flawx doctor` shows them). It only

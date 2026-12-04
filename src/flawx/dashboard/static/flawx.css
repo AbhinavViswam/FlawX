@@ -81,3 +81,9 @@ progress { width: 320px; height: 14px; vertical-align: middle; margin-right: 8px
 .grade-fill-D { fill: var(--D); } .grade-fill-E { fill: var(--E); } .grade-fill-F { fill: var(--F); }
 .legend .key { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin: 0 4px 2px 10px; vertical-align: middle; }
 .trend details { margin-top: 8px; }
+.ignore-form { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.ignore-form fieldset { border: 0; margin: 0; padding: 0; }
+.ignore-form legend { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+.ignore-form label { display: block; }
+.ignore-form input[type=text] { width: 340px; max-width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; margin-top: 4px; }
+.ignore-form input[type=date] { padding: 5px; font: inherit; }

@@ -108,6 +108,21 @@ the commit author, email and message.
 Opengrep `secrets`-category rules (FX-027) mask the value captured as `$SECRET` (fallback: every
 string literal of 8+ chars), and fingerprint on the masked line plus the secret digest.
 
+## Baseline and ignore (`core/baseline.py`, FX-050, ADR-014)
+The pipeline applies, in order: dedupe → baseline (`new`/`existing`, plus `fixed` for baseline
+findings missing from this scan whose tool ran) → `.flawxignore` rules (fingerprint / rule id /
+tool rule id, optional path glob, `reason`, `expires`) → dashboard triage. `flawx scan
+--update-baseline` writes the active findings to `config.baseline`. With a baseline, `fail_on`
+only counts `new` findings.
+The dashboard's finding page (FX-032) can add a rule: `POST
+/scans/{id}/findings/{fp}/ignore` (CSRF form; scope = this fingerprint, rule + file, or advisory;
+"accepted risk" or "false positive"; reason required; optional future expiry). It appends to the
+scanned project's `.flawxignore` through `core/baseline.format_ignore_rule` (strict validation,
+newlines removed, quotes escaped, the line must parse back as exactly one rule) and
+`append_ignore_rule` (adds a `# added by the FlawX dashboard` comment). It takes effect from the
+next scan. The SQLite `triage` table stays available, but the dashboard uses `.flawxignore` so
+decisions live in the repo.
+
 ## Scoring
 - `risk = severity_weight × confidence_weight` (critical 10, high 7, medium 4, low 1, info 0 ×
   high 1.0, medium 0.7, low 0.4). Context adjustments (e.g. a dependency that is never imported)

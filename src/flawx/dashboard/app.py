@@ -15,10 +15,11 @@ The SQLite store is opened per request, because sync endpoints run in a thread p
 from __future__ import annotations
 
 import hmac
+import logging
 import secrets
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qs
@@ -29,14 +30,17 @@ from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
 from flawx import __version__
+from flawx.core.baseline import append_ignore_rule, format_ignore_rule, load_ignore
 from flawx.core.scoring import risk_score
 from flawx.dashboard.filters import FindingFilter, options_for
 from flawx.dashboard.jobs import JobState, ScanBusyError, ScanJob, ScanManager, UnitsFactory
 from flawx.dashboard.trend import build_trend
-from flawx.models import Profile, Scan, Severity
+from flawx.models import Finding, Profile, Scan, Severity
 from flawx.report.html import CSP as REPORT_CSP
 from flawx.report.html import format_location, is_safe_link, render_html
 from flawx.storage.db import Store, default_db_path
+
+log = logging.getLogger(__name__)
 
 DEFAULT_PORT = 7878
 TOKEN_HEADER = "X-FlawX-Token"  # noqa: S105 (header name, not a secret)
@@ -216,14 +220,35 @@ def create_app(
         )
 
     @app.get("/scans/{scan_id}/findings/{fingerprint}", response_class=HTMLResponse)
-    def finding_detail(scan_id: str, fingerprint: str) -> HTMLResponse:
+    def finding_detail(scan_id: str, fingerprint: str, ignored: int | None = None) -> HTMLResponse:
         scan = load_scan(scan_id)
         finding = next((f for f in scan.findings if f.fingerprint == fingerprint), None)
         if finding is None:
             raise HTTPException(status_code=404, detail="Finding not found in this scan")
         with store() as db:
             history = db.finding_history(fingerprint)
-        return render(
+        notice = (
+            f"Added to .flawxignore (line {ignored}). It applies from the next scan."
+            if ignored
+            else None
+        )
+        return finding_page(scan, finding, history, notice=notice)
+
+    def finding_page(
+        scan: Scan,
+        finding: Finding,
+        history: object,
+        error: str | None = None,
+        notice: str | None = None,
+        status_code: int = 200,
+    ) -> HTMLResponse:
+        root = project_root_of(scan)
+        rule = None
+        if root is not None:
+            today = datetime.now(UTC).date()
+            live = [r for r in load_ignore(root).rules if not r.is_expired(today)]
+            rule = next((r for r in live if r.matches(finding)), None)
+        response = render(
             "finding.html.j2",
             scan=scan,
             f=finding,
@@ -231,6 +256,60 @@ def create_app(
             risk=risk_score(finding),
             links=[(ref, is_safe_link(ref)) for ref in finding.references],
             history=history,
+            project_root=str(root) if root else None,
+            ignore_rule=rule,
+            scopes=ignore_scopes(finding),
+            error=error,
+            notice=notice,
+            min_expiry=(datetime.now(UTC).date() + timedelta(days=1)).isoformat(),
+        )
+        response.status_code = status_code
+        return response
+
+    @app.post("/scans/{scan_id}/findings/{fingerprint}/ignore", response_class=HTMLResponse)
+    async def ignore_finding(request: Request, scan_id: str, fingerprint: str) -> Response:
+        scan = load_scan(scan_id)
+        finding = next((f for f in scan.findings if f.fingerprint == fingerprint), None)
+        if finding is None:
+            raise HTTPException(status_code=404, detail="Finding not found in this scan")
+        form = parse_qs((await request.body()).decode("utf-8", errors="replace"))
+
+        def field(name: str) -> str:
+            return (form.get(name) or [""])[0].strip()
+
+        try:
+            root = project_root_of(scan)
+            if root is None:
+                raise ValueError("The scanned folder no longer exists, so there's no .flawxignore.")
+            scopes = dict(ignore_scopes(finding))
+            scope = field("scope") or "finding"
+            if scope not in scopes:
+                raise ValueError("Choose what to ignore.")
+            reason = field("reason")
+            if not reason:
+                raise ValueError("Give a reason, so others know why this is ignored.")
+            if field("kind") == "false-positive":
+                reason = f"False positive: {reason}"
+            expires = None
+            if field("expires"):
+                expires = date.fromisoformat(field("expires"))
+                if expires <= datetime.now(UTC).date():
+                    raise ValueError("The expiry date must be in the future.")
+            selector, glob = scope_selector(finding, scope)
+            line = format_ignore_rule(selector, path_glob=glob, reason=reason, expires=expires)
+            number = append_ignore_rule(
+                root, line, f"added by the FlawX dashboard on {datetime.now(UTC).date()}"
+            )
+        except ValueError as exc:
+            with store() as db:
+                history = db.finding_history(fingerprint)
+            message = str(exc)
+            if message.startswith("Invalid isoformat"):
+                message = "The expiry date must look like 2027-01-31."
+            return finding_page(scan, finding, history, error=message, status_code=400)
+        log.info("added .flawxignore rule at line %d in %s", number, root)
+        return RedirectResponse(
+            f"/scans/{scan_id}/findings/{fingerprint}?ignored={number}", status_code=303
         )
 
     @app.get("/scans/{scan_id}/report", response_class=HTMLResponse)
@@ -240,6 +319,33 @@ def create_app(
         return response
 
     return app
+
+
+def project_root_of(scan: Scan) -> Path | None:
+    """The scanned project folder (first target) if it still exists."""
+    for target in scan.targets:
+        path = Path(target)
+        if path.is_absolute() and path.is_dir():
+            return path
+    return None
+
+
+def ignore_scopes(finding: Finding) -> list[tuple[str, str]]:
+    """(value, label) choices for what an ignore rule should cover."""
+    scopes = [("finding", "Only this finding (by its fingerprint)")]
+    if finding.location.path and finding.location.kind.value == "file":
+        scopes.append(("rule-file", f"Rule {finding.rule_id} in {finding.location.path}"))
+    if finding.tool_rule_id and finding.location.kind.value == "package":
+        scopes.append(("advisory", f"Advisory {finding.tool_rule_id} everywhere"))
+    return scopes
+
+
+def scope_selector(finding: Finding, scope: str) -> tuple[str, str | None]:
+    if scope == "rule-file":
+        return finding.rule_id, finding.location.path
+    if scope == "advisory" and finding.tool_rule_id:
+        return finding.tool_rule_id, None
+    return finding.fingerprint, None
 
 
 async def _request_token(request: Request) -> str:

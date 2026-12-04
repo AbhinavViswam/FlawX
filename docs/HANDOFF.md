@@ -596,3 +596,61 @@ are only drawn for the first and last scan when there are more than 8.
 **Next:** FX-050 (baseline file, new/existing/fixed, `.flawxignore` with expiry), which unlocks
 FX-032 (triage in the UI). Other no-download options: FX-021 (native hygiene checks, which the
 demo already expects) and FX-022 (more Opengrep rules).
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-050
+**Done:**
+- `core/baseline.py`:
+  - baseline: `load_baseline`/`write_baseline`/`apply_baseline` (new/existing; fixed only for
+    tools that ran, via `units_that_ran`);
+  - `.flawxignore`: `parse_ignore`/`load_ignore`/`apply_ignore` (fingerprint / rule id / tool rule
+    id selectors, path glob, `reason`, `expires`; bad lines → warnings; `extra.ignored_by`).
+- `core/pipeline.py`: dedupe → baseline → ignore → triage. `ScanOutcome` gains
+  `baseline_found`, `expired_ignores`, `ignore_errors` and `status_counts()`.
+  `failing_findings(..., new_only=)`. `baseline_path()`. Triage never hides `fixed`.
+- `cli.py`: `--update-baseline` (writes the baseline, exit 0); the summary line "N new, N existing,
+  N fixed, N ignored"; new findings are listed first and tagged "(new)"; warnings for expired/bad
+  ignore rules; with a baseline, only new findings fail.
+- ADR-014. README "Adopting FlawX" section; ARCHITECTURE "Baseline and ignore".
+- `tests/unit/test_baseline.py`: 12 tests. The integration test now checks the demo's `.flawx`
+  is unchanged, instead of requiring it to be absent (the human has their own report there).
+**In progress / unfinished:** none. FX-032 (the dashboard "ignore" button writing `.flawxignore`)
+is now unblocked.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (459 passed, 6 skipped) · integration
+with all 3 tools ✅ (6 passed). Real flow on a temp copy of the demo: `--update-baseline` gives
+exit 0 with 49 accepted; a rescan gives 49 existing and exit 0; after fixing 1 and adding a bad
+line: 2 new, 48 existing, 1 fixed, exit 1; after an ignore rule: 1 new, 47 existing, 1 fixed,
+2 ignored.
+**New deps / pinned tool versions:** none.
+**Gotchas:**
+- `.flawxignore` is parsed with `shlex` (POSIX), so write path globs with `/`; a backslash is an
+  escape.
+- `·` printed as `�` when Windows output is redirected, so the CLI summary uses ASCII commas.
+**Next:** FX-032: triage in the dashboard ("Ignore" with reason + expiry → append to the
+project's `.flawxignore`, CSRF-protected POST). Or FX-021 (native hygiene checks).
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-032
+**Done:**
+- `core/baseline.py`: `format_ignore_rule` (validated selector/glob, the reason is
+  whitespace-collapsed, capped at 300 chars and quote-escaped; the result must parse back as
+  exactly one rule) and `append_ignore_rule` (keeps the existing content, adds a missing final
+  newline, a `# note` line, and returns the rule's line number).
+- `dashboard/app.py`:
+  - `POST /scans/{id}/findings/{fp}/ignore` (CSRF; scope `finding` / `rule-file` / `advisory`;
+    kind accepted / false-positive → reason prefix "False positive:"; required reason; optional
+    future expiry; readable 400 errors; 303 back with `?ignored=<line>`).
+  - The finding page shows an "Ignore" card: the form, or "ignored by .flawxignore line N" when
+    a live rule matches, or a note when the project folder is gone.
+  - Helpers `project_root_of`, `ignore_scopes`, `scope_selector`.
+- Template and CSS additions. `tests/unit/test_dashboard_triage.py`: 13 tests (round-trip,
+  injection blocked, append, form + scopes, full flow incl. next scan → ignored, advisory scope,
+  4 validation errors, CSRF, missing folder, 404).
+**In progress / unfinished:** none. **M2 is complete.** Un-ignoring is manual (delete the line);
+the page says so.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅.
+**New deps / pinned tool versions:** none.
+**Gotchas:** Shell heredocs in Git Bash dropped a backslash inside a regex character class again;
+use the Edit/Write tools for regexes.
+**Next:** M1 leftovers that need no download: FX-021 (native hygiene checks FX-DEP-004/005,
+FX-SEC-003, FX-NX-003, which the demo already expects), FX-022 (more Opengrep rules), FX-025
+(quick profile = high-confidence rules), FX-026 (history scan for subfolders) and FX-023 (SARIF
+schema validation, which needs the human to download the schema + jsonschema).

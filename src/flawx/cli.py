@@ -16,7 +16,14 @@ from rich.table import Table
 
 from flawx import __version__
 from flawx.config import ConfigError, ReportFormat, load_config
-from flawx.core.pipeline import ScanOutcome, failing_findings, run_scan, write_reports
+from flawx.core.baseline import write_baseline
+from flawx.core.pipeline import (
+    ScanOutcome,
+    baseline_path,
+    failing_findings,
+    run_scan,
+    write_reports,
+)
 from flawx.log import setup_logging
 from flawx.models import CoverageStatus, FindingStatus, Profile, Severity
 from flawx.report.html import format_location
@@ -89,6 +96,13 @@ def scan(
     no_save: Annotated[
         bool, typer.Option("--no-save", help="Don't store this scan in the local history.")
     ] = False,
+    update_baseline: Annotated[
+        bool,
+        typer.Option(
+            "--update-baseline",
+            help="Accept the current findings: write them to the baseline file (see flawx.yml).",
+        ),
+    ] = False,
 ) -> None:
     """Scan a project directory and/or a running URL.
 
@@ -145,6 +159,18 @@ def scan(
         output_dir = root / output_dir
     reports = write_reports(outcome.scan, config.report.formats, output_dir, root)
     _print_summary(outcome, reports, saved=store is not None)
+    for warning in outcome.ignore_errors:
+        err_console.print(f"[yellow].flawxignore: {warning}[/yellow]")
+    if outcome.expired_ignores:
+        lines = ", ".join(str(r.line) for r in outcome.expired_ignores)
+        err_console.print(
+            f"[yellow]{len(outcome.expired_ignores)} expired .flawxignore rule(s) "
+            f"(line {lines}) no longer apply.[/yellow]"
+        )
+    if update_baseline and outcome.anything_ran:
+        target = baseline_path(root, config)
+        count = write_baseline(outcome.scan.findings, target)
+        console.print(f"Baseline updated: {count} finding(s) accepted in {target}")
 
     if not outcome.anything_ran:
         err_console.print(
@@ -152,10 +178,14 @@ def scan(
             "(run `flawx doctor`).[/red]"
         )
         raise typer.Exit(code=EXIT_ERROR)
-    failing = failing_findings(outcome.scan, config.fail_on)
+    if update_baseline:
+        return  # the findings were just accepted
+    new_only = outcome.baseline_found
+    failing = failing_findings(outcome.scan, config.fail_on, new_only=new_only)
     if failing:
+        kind = "new finding(s)" if new_only else "finding(s)"
         console.print(
-            f"[red]{len(failing)} finding(s) at or above '{config.fail_on.value}' "
+            f"[red]{len(failing)} {kind} at or above '{config.fail_on.value}' "
             "(--fail-on): exit code 1[/red]"
         )
         raise typer.Exit(code=EXIT_FINDINGS)
@@ -189,16 +219,27 @@ def _print_summary(outcome: ScanOutcome, reports: dict[str, Path], *, saved: boo
     )
     console.print()
     console.print(f"[bold]Grade {scan.grade.value}[/bold]   {counts}")
+    statuses = outcome.status_counts()
+    parts = [f"{n} {status.value}" for status, n in statuses.items() if n]
+    if outcome.baseline_found or statuses[FindingStatus.IGNORED]:
+        console.print(", ".join(parts) + ("" if outcome.baseline_found else "  (no baseline yet)"))
 
-    if scan.findings:
-        table = Table(title=f"Top findings ({len(scan.findings)} total)", show_lines=False)
+    shown = [f for f in scan.findings if f.status is not FindingStatus.FIXED]
+    if outcome.baseline_found:  # new findings first (stable: keeps the risk order within groups)
+        shown.sort(key=lambda f: f.status is not FindingStatus.NEW)
+    if shown:
+        table = Table(title=f"Top findings ({len(shown)} total)", show_lines=False)
         table.add_column("Severity")
         table.add_column("Rule")
         table.add_column("Title", overflow="fold")
         table.add_column("Location", overflow="fold")
-        for finding in scan.findings[:TOP_FINDINGS]:
+        for finding in shown[:TOP_FINDINGS]:
             style = _SEVERITY_STYLE[finding.severity]
-            status = "" if finding.status is FindingStatus.NEW else f" ({finding.status.value})"
+            status = ""
+            if finding.status is FindingStatus.IGNORED:
+                status = " (ignored)"
+            elif finding.status is FindingStatus.NEW and outcome.baseline_found:
+                status = " (new)"
             table.add_row(
                 f"[{style}]{finding.severity.value}[/{style}]",
                 finding.rule_id,
@@ -206,8 +247,8 @@ def _print_summary(outcome: ScanOutcome, reports: dict[str, Path], *, saved: boo
                 format_location(finding.location),
             )
         console.print(table)
-        if len(scan.findings) > TOP_FINDINGS:
-            console.print(f"... and {len(scan.findings) - TOP_FINDINGS} more in the report.")
+        if len(shown) > TOP_FINDINGS:
+            console.print(f"... and {len(shown) - TOP_FINDINGS} more in the report.")
     else:
         console.print("No findings.")
 

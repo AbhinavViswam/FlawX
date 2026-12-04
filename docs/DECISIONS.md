@@ -119,3 +119,26 @@ no-store. OpenAPI/docs routes are disabled. Templates autoescape; no third-party
 vendored (FX-034).
 Consequences: Remote access to the dashboard is impossible by design. Users who want that must
 use their own tunnel, which is not supported.
+
+## ADR-014: Baseline, `.flawxignore` and "fail only on new"
+Date: 2026-12-04 · Status: accepted · Author: Claude (Opus 5.5). Refines the consequence note in ADR-012.
+Context: PLAN.md promises "CI fails only on *new* findings" and a `.flawxignore` with reason and
+expiry. Without them, a project with old issues can't adopt FlawX in CI.
+Decision:
+- **Baseline file** (`config.baseline`, default `.flawx/baseline.json`, relative to the project):
+  JSON `{schema_version: "1", created_at, flawx_version, findings: [Finding]}` with the active,
+  already-redacted findings. It's written only by `flawx scan --update-baseline` (new flag; that
+  scan exits 0). When it exists: in-baseline → `existing`, otherwise `new`; missing baseline
+  findings → `fixed`, but only if a unit in their `sources` ran this time. A broken file gives a
+  warning and is treated as absent.
+- **`.flawxignore`** (project root): one rule per line, `<selector> [path-glob] [reason="..."]
+  [expires=YYYY-MM-DD]`. The selector is a fingerprint, a FlawX rule id or a tool rule id (CVE,
+  Gitleaks rule). From `expires` on, the rule no longer applies (the CLI warns). Matches →
+  `ignored`, recorded in `extra.ignored_by`. Bad lines are skipped with a warning.
+- Order: dedupe → baseline → `.flawxignore` → dashboard triage. `ignored` wins over new/existing;
+  `fixed` is never hidden.
+- **Exit code:** with a baseline, only `new` findings at or above `fail_on` exit 1 (matching
+  flawx.example.yml: "if a NEW finding..."). Without a baseline, all active findings count
+  (ADR-012 as before).
+Consequences: Teams commit `.flawx/baseline.json` and `.flawxignore` to share accepted risks.
+The baseline holds redacted evidence only (ADR on redaction, FX-010/FX-027).

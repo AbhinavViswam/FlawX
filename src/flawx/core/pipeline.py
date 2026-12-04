@@ -15,10 +15,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from flawx.config import Config, ReportFormat
+from flawx.core.baseline import (
+    IgnoreRule,
+    apply_baseline,
+    apply_ignore,
+    load_baseline,
+    load_ignore,
+    units_that_ran,
+)
 from flawx.core.dedupe import dedupe
 from flawx.core.orchestrator import ProgressListener, Unit, scan_units
 from flawx.core.safety import ResolveFn, system_resolve
-from flawx.core.scoring import grade, is_active, sort_findings, summarize
+from flawx.core.scoring import grade, sort_findings, summarize
 from flawx.models import CoverageStatus, Finding, FindingStatus, Profile, Scan, Severity
 from flawx.report.html import write_html
 from flawx.report.json_out import write_json
@@ -38,6 +46,12 @@ REPORT_FILES: dict[str, str] = {
 class ScanOutcome:
     scan: Scan
     errors: list[str] = field(default_factory=list)
+    baseline_found: bool = False
+    expired_ignores: list[IgnoreRule] = field(default_factory=list)
+    ignore_errors: list[str] = field(default_factory=list)
+
+    def status_counts(self) -> dict[FindingStatus, int]:
+        return {s: sum(1 for f in self.scan.findings if f.status is s) for s in FindingStatus}
 
     @property
     def anything_ran(self) -> bool:
@@ -49,7 +63,7 @@ def apply_triage(findings: Iterable[Finding], ignored: Iterable[str]) -> list[Fi
     fingerprints = set(ignored)
     return [
         f.model_copy(update={"status": FindingStatus.IGNORED})
-        if f.fingerprint in fingerprints
+        if f.fingerprint in fingerprints and f.status is not FindingStatus.FIXED
         else f
         for f in findings
     ]
@@ -79,6 +93,11 @@ def run_scan(
         progress=progress,
     )
     findings = dedupe(result.findings)
+    baseline = load_baseline(baseline_path(root, config))
+    if baseline is not None:
+        findings = apply_baseline(findings, baseline, units_that_ran(result.coverage))
+    ignore = load_ignore(root)
+    findings, expired = apply_ignore(findings, ignore, started.date())
     if store is not None:
         findings = apply_triage(findings, store.active_triage())
     findings = sort_findings(findings)
@@ -96,7 +115,13 @@ def run_scan(
     if store is not None:
         store.save_scan(scan)
         log.info("saved scan %s to %s", scan.id, store.path)
-    return ScanOutcome(scan=scan, errors=result.errors)
+    return ScanOutcome(
+        scan=scan,
+        errors=result.errors,
+        baseline_found=baseline is not None,
+        expired_ignores=expired,
+        ignore_errors=ignore.errors,
+    )
 
 
 def write_reports(
@@ -122,6 +147,15 @@ def write_reports(
     return written
 
 
-def failing_findings(scan: Scan, fail_on: Severity) -> list[Finding]:
-    """Active findings at or above `fail_on` (what makes `flawx scan` exit 1)."""
-    return [f for f in scan.findings if is_active(f) and f.severity.rank >= fail_on.rank]
+def failing_findings(scan: Scan, fail_on: Severity, *, new_only: bool = False) -> list[Finding]:
+    """Findings at or above `fail_on` that make `flawx scan` exit 1 (ADR-014).
+
+    With a baseline (`new_only=True`) only `new` findings count; otherwise all active ones.
+    """
+    statuses = (FindingStatus.NEW,) if new_only else (FindingStatus.NEW, FindingStatus.EXISTING)
+    return [f for f in scan.findings if f.status in statuses and f.severity.rank >= fail_on.rank]
+
+
+def baseline_path(project_root: Path, config: Config) -> Path:
+    path = config.baseline
+    return path if path.is_absolute() else project_root / path

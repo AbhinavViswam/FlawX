@@ -13,6 +13,40 @@
   <p>{{ f.remediation }}</p>
 </section>
 
+{% if notice %}<p class="notice">{{ notice }}</p>{% endif %}
+<section class="card triage">
+  <h2>Ignore</h2>
+  {% if ignore_rule %}
+  <p>This finding is ignored by <code>.flawxignore</code> line {{ ignore_rule.line }}{% if ignore_rule.reason %}: <i>{{ ignore_rule.reason }}</i>{% endif %}{% if ignore_rule.expires %} (until {{ ignore_rule.expires.isoformat() }}){% endif %}.</p>
+  <p class="muted">To stop ignoring it, delete that line from <code>{{ project_root }}\.flawxignore</code>.</p>
+  {% elif project_root %}
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="/scans/{{ scan.id|urlencode }}/findings/{{ f.fingerprint }}/ignore" class="ignore-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <fieldset>
+      <legend>What to ignore</legend>
+      {% for value, label in scopes %}
+      <label><input type="radio" name="scope" value="{{ value }}"{% if loop.first %} checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    <fieldset>
+      <legend>Why</legend>
+      <label><input type="radio" name="kind" value="accepted" checked> Accepted risk</label>
+      <label><input type="radio" name="kind" value="false-positive"> False positive</label>
+      <input type="text" name="reason" maxlength="300" required placeholder="e.g. test data only, never deployed">
+    </fieldset>
+    <fieldset>
+      <legend>Expires (optional)</legend>
+      <input type="date" name="expires" min="{{ min_expiry }}">
+    </fieldset>
+    <button type="submit" class="button">Ignore</button>
+  </form>
+  <p class="muted">Adds a rule to <code>{{ project_root }}\.flawxignore</code>. Commit that file to share it with your team. It applies from the next scan.</p>
+  {% else %}
+  <p class="muted">The scanned folder no longer exists, so this finding can't be ignored from here.</p>
+  {% endif %}
+</section>
+
 <section class="card">
   <dl>
     <dt>Rule</dt><dd>{{ f.rule_id }}{% if f.tool_rule_id %} ({{ f.tool_rule_id }}){% endif %}</dd>
