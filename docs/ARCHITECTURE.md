@@ -153,7 +153,10 @@ at a time, saves to the history, and **never writes report files into the scanne
 `static/htmx.min.js` 2.0.11, with `allowEval`/`allowScriptTags` off and `selfRequestsOnly` on), and
 the finished status sends `HX-Redirect` to the scan page. Without JS, a `<noscript>` meta refresh
 does the same. Progress comes from the orchestrator's `ProgressListener` (`planned`,
-`unit_done`).
+`unit_done`). FX-033 added the trend chart on a project's history (`/?target=`):
+`dashboard/trend.py: build_trend` (pure geometry, the last 30 scans, oldest left, per-severity lines,
+grade badges, a "nice" y max) rendered as inline SVG by `templates/trend.html.j2`. Colours come from
+CSS classes only (the CSP blocks inline styles), and there's a table fallback for accessibility.
 
 ## Safety guard (ADR-006)
 A gated unit runs only if the target host resolves to loopback/private ranges **or** the domain is

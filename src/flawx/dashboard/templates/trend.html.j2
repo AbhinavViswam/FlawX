@@ -1,0 +1,47 @@
+<section class="card trend">
+  <h2>Trend <span class="muted">(last {{ trend.columns|length }} scans, active findings)</span></h2>
+  <svg class="trend-chart" viewBox="0 0 {{ trend.width }} {{ trend.height }}" role="img" aria-labelledby="trend-title">
+    <title id="trend-title">Findings per severity across the last {{ trend.columns|length }} scans</title>
+    {% for t in trend.ticks %}
+    <line class="grid" x1="{{ trend.plot_left }}" x2="{{ trend.plot_right }}" y1="{{ '%.1f'|format(t.y) }}" y2="{{ '%.1f'|format(t.y) }}"></line>
+    <text class="axis" x="{{ trend.plot_left - 8 }}" y="{{ '%.1f'|format(t.y + 4) }}" text-anchor="end">{{ t.value }}</text>
+    {% endfor %}
+    {% for c in trend.columns %}
+    <a href="/scans/{{ c.scan_id|urlencode }}">
+      <title>{{ c.label }}: grade {{ c.grade.value }}, {{ c.total }} findings</title>
+      <rect class="badge grade-fill-{{ c.grade.value }}" x="{{ '%.1f'|format(c.x - 10) }}" y="6" width="20" height="20" rx="4"></rect>
+      <text class="badge-text" x="{{ '%.1f'|format(c.x) }}" y="21" text-anchor="middle">{{ c.grade.value }}</text>
+    </a>
+    {% if loop.first or loop.last or trend.columns|length <= 8 %}
+    <text class="axis" x="{{ '%.1f'|format(c.x) }}" y="{{ trend.height - 12 }}" text-anchor="middle">{{ c.label }}</text>
+    {% endif %}
+    {% endfor %}
+    {% for s in trend.series %}
+    <polyline class="line line-{{ s.severity.value }}" points="{{ s.polyline }}"></polyline>
+    {% for p in s.points %}
+    <circle class="dot dot-{{ s.severity.value }}" cx="{{ '%.1f'|format(p.x) }}" cy="{{ '%.1f'|format(p.y) }}" r="3"><title>{{ s.severity.value }}: {{ p.value }}</title></circle>
+    {% endfor %}
+    {% endfor %}
+  </svg>
+  <p class="legend">
+    {% for s in trend.series %}<span class="key key-{{ s.severity.value }}"></span>{{ s.severity.value }} {% endfor %}
+    <span class="muted">· badges show each scan's grade; click one to open that scan</span>
+  </p>
+  <details>
+    <summary>Show as table</summary>
+    <table class="findings">
+      <thead><tr><th>Scan</th><th>Grade</th>{% for s in trend.series %}<th>{{ s.severity.value }}</th>{% endfor %}<th>Total</th></tr></thead>
+      <tbody>
+      {% for c in trend.columns %}
+        {% set row = loop.index0 %}
+        <tr>
+          <td><a href="/scans/{{ c.scan_id|urlencode }}">{{ c.label }}</a></td>
+          <td>{{ c.grade.value }}</td>
+          {% for s in trend.series %}<td>{{ s.points[row].value }}</td>{% endfor %}
+          <td>{{ c.total }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>

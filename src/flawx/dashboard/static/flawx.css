@@ -66,3 +66,18 @@ dd { margin: 0; word-break: break-word; }
 .error { color: var(--high); font-weight: 600; }
 .notice { background: #fff8e1; border: 1px solid #f0d58c; border-radius: 8px; padding: 8px 12px; }
 progress { width: 320px; height: 14px; vertical-align: middle; margin-right: 8px; }
+.trend-chart { width: 100%; height: auto; max-width: 760px; display: block; }
+.trend-chart .grid { stroke: var(--line); stroke-width: 1; }
+.trend-chart .axis { fill: var(--muted); font-size: 11px; }
+.trend-chart .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.trend-chart .line-critical, .key-critical { stroke: var(--critical); background: var(--critical); }
+.trend-chart .line-high, .key-high { stroke: var(--high); background: var(--high); }
+.trend-chart .line-medium, .key-medium { stroke: var(--medium); background: var(--medium); }
+.trend-chart .line-low, .key-low { stroke: var(--low); background: var(--low); }
+.trend-chart .dot-critical { fill: var(--critical); } .trend-chart .dot-high { fill: var(--high); }
+.trend-chart .dot-medium { fill: var(--medium); } .trend-chart .dot-low { fill: var(--low); }
+.trend-chart .badge-text { fill: #fff; font-size: 12px; font-weight: 700; pointer-events: none; }
+.grade-fill-A { fill: var(--A); } .grade-fill-B { fill: var(--B); } .grade-fill-C { fill: var(--C); }
+.grade-fill-D { fill: var(--D); } .grade-fill-E { fill: var(--E); } .grade-fill-F { fill: var(--F); }
+.legend .key { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin: 0 4px 2px 10px; vertical-align: middle; }
+.trend details { margin-top: 8px; }

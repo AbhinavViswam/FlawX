@@ -43,7 +43,8 @@ flawx ui --port 8000 --no-browser
 ```
 Shows your scan history (everything `flawx scan` saved). Open a scan to filter its findings by
 severity, category, tool, status or text, open any finding for its details and fix, and see in
-which earlier scans it appeared. Or type a folder into **Scan a folder** to start a scan right from the
+which earlier scans it appeared. Click a project path to see its **trend chart** (findings per severity and the grade across
+scans). Or type a folder into **Scan a folder** to start a scan right from the
 dashboard and watch each tool finish live. Start `flawx ui` from a terminal where the scanners are
 on PATH (`flawx doctor` shows them). It only
 listens on 127.0.0.1, rejects other Host headers and needs a per-run token for any change.

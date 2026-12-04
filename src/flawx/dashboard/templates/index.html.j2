@@ -3,6 +3,13 @@
 {% block content %}
 <h1>Scan history{% if target %} for <code>{{ target }}</code>{% endif %}</h1>
 {% if target %}<p><a href="/">Show all projects</a></p>{% endif %}
+{% if trend %}
+{% include "trend.html.j2" %}
+{% elif target and scans %}
+<p class="muted">The trend chart appears after the second scan of this project.</p>
+{% elif scans %}
+<p class="muted">Click a project path below to see its history and trend chart.</p>
+{% endif %}
 
 {% if active_job %}
 <p class="notice">A scan is running: <a href="/jobs/{{ active_job.id }}"><code>{{ active_job.path }}</code></a></p>

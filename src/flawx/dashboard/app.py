@@ -32,6 +32,7 @@ from flawx import __version__
 from flawx.core.scoring import risk_score
 from flawx.dashboard.filters import FindingFilter, options_for
 from flawx.dashboard.jobs import JobState, ScanBusyError, ScanJob, ScanManager, UnitsFactory
+from flawx.dashboard.trend import build_trend
 from flawx.models import Profile, Scan, Severity
 from flawx.report.html import CSP as REPORT_CSP
 from flawx.report.html import format_location, is_safe_link, render_html
@@ -126,6 +127,7 @@ def create_app(
             history = db.list_scans(target=target, limit=HISTORY_LIMIT)
         html = _templates.get_template("index.html.j2").render(
             scans=history,
+            trend=build_trend(history) if target else None,
             target=target,
             severities=list(Severity),
             profiles=list(Profile),

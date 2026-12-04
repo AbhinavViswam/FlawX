@@ -574,3 +574,25 @@ then HX-Redirect → 49 findings, grade F in about 1 s. The UI scan wrote nothin
   keep it that way.
 **Next:** FX-033 (trend chart, inline SVG, no download), or M1 leftovers: FX-021 (native hygiene
 checks), FX-022 (more rules), FX-050 (baseline → unlocks FX-032 triage).
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-033
+**Done:**
+- `dashboard/trend.py`: `build_trend(history)` → `Trend` (series per critical/high/medium/low,
+  grade columns, y ticks 0/half/max with `nice_max`). Up to 30 newest scans, drawn oldest→newest;
+  None for fewer than 2 scans.
+- `templates/trend.html.j2`: inline SVG (gridlines, axis labels, a polyline + dots per severity,
+  clickable grade badges that link to each scan, `<title>` tooltips), a legend and a "Show as table"
+  fallback. It's shown on `/?target=<project>`; the all-projects view and single-scan projects
+  show a hint instead.
+- CSS classes for the line/dot/badge colours; no inline `style` attributes (CSP).
+- `tests/unit/test_dashboard_trend.py`: 15 tests (nice_max, ordering/scaling, cap, page
+  rendering for one project, hints, a no-inline-style assertion).
+**In progress / unfinished:** none for FX-033. M2 has only FX-032 (triage) left, which depends on
+FX-050 (baseline).
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅.
+**New deps / pinned tool versions:** none.
+**Gotchas:** The x axis is scan order, not time (several scans a day stay readable). Date labels
+are only drawn for the first and last scan when there are more than 8.
+**Next:** FX-050 (baseline file, new/existing/fixed, `.flawxignore` with expiry), which unlocks
+FX-032 (triage in the UI). Other no-download options: FX-021 (native hygiene checks, which the
+demo already expects) and FX-022 (more Opengrep rules).
