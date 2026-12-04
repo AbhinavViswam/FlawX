@@ -29,17 +29,19 @@ shared files can be done in parallel by different agents.
 |---|---|---|---|---|---|
 | FX-010 | Gitleaks adapter (working tree + history) + redaction | FX-004 | runners/gitleaks.py, parsers/gitleaks.py, core/redact.py, fixtures, tests | todo | |
 | FX-011 | Trivy adapter: `fs` (npm deps, licenses) + `config` (Dockerfile/compose) | FX-004 | runners/trivy.py, parsers/trivy.py, fixtures, tests | todo | |
-| FX-012 | Opengrep adapter running `rules/opengrep` | FX-004 | runners/opengrep.py, parsers/opengrep.py, fixtures, tests | todo | |
-| FX-013 | FlawX JS/TS rule pack, first batch: every **Q-profile** FX-JS/FX-NX rule from CHECKS.md, each with a test file | FX-012 | rules/opengrep/** | todo | |
+| FX-012 | Opengrep adapter running `rules/opengrep` | FX-004 | runners/opengrep.py, parsers/opengrep.py, fixtures, tests | done | Claude (Opus 5.5) 2026-12-04 |
+| FX-013 | FlawX JS/TS rule pack, first batch: every **Q-profile** FX-JS/FX-NX rule from CHECKS.md, each with a test file | FX-012 | rules/opengrep/** | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-014 | Orchestrator: profiles, parallel units, per-unit timeout, coverage list | FX-004, FX-005 | core/orchestrator.py, tests | todo | |
 | FX-015 | Dedupe + scoring + grade | FX-002 | core/dedupe.py, core/scoring.py, tests | todo | |
 | FX-016 | SQLite storage + migrations | FX-002 | storage/**, tests | todo | |
-| FX-017 | JSON + SARIF 2.1.0 output | FX-002 | report/json_out.py, report/sarif.py, tests | todo | |
+| FX-017 | JSON + SARIF 2.1.0 output | FX-002 | report/json_out.py, report/sarif.py, tests | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-018 | HTML report (single file, no external assets, works offline) incl. coverage + "not covered" section | FX-015 | report/html.py, report/templates/**, tests | todo | |
-| FX-019 | Demo app `demo/vulnerable-express` with ≥1 instance of each Q-profile check + `expected-findings.json` | — | demo/** | todo | |
+| FX-019 | Demo app `demo/vulnerable-express` with ≥1 instance of each Q-profile check + `expected-findings.json` | — | demo/** | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-020 | `flawx scan <path>` end-to-end wiring + rich terminal summary + exit codes (`fail_on`) | FX-010..FX-018 | cli.py, tests/integration | todo | |
 | FX-021 | Native project hygiene checks: FX-DEP-004, FX-DEP-005, FX-SEC-003, FX-NX-003 | FX-014 | checks/code/project_hygiene.py, tests | todo | |
 | FX-022 | Rule pack second batch: remaining S-profile FX-JS/FX-NX rules | FX-013 | rules/opengrep/** | todo | |
+| FX-023 | Validate SARIF output against the official 2.1.0 JSON schema in unit tests: vendor the schema in `tests/fixtures/sarif/` (check its license first) and add `jsonschema` as a dev dependency | FX-017 | tests/fixtures/sarif/**, tests/unit/test_report_json_sarif.py, pyproject.toml (dev deps) | todo | |
+| FX-024 | Ship `rules/opengrep/` inside the wheel (e.g. hatch `force-include` to `flawx/rules/opengrep`) and make `runners/opengrep.default_rules_dir()` find it when FlawX is pip-installed, not only from the source tree | FX-012 | pyproject.toml, runners/opengrep.py, tests | todo | |
 
 **Acceptance criteria (M1 overall):** `flawx scan demo/vulnerable-express` finds every entry in
 `expected-findings.json` (integration test), produces HTML+JSON+SARIF, and the SARIF validates against the 2.1.0 schema.

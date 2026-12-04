@@ -1,0 +1,39 @@
+# Test-only rules used to record real Opengrep output for the FX-012 parser tests.
+# The real FlawX rule pack lives in rules/opengrep/ (FX-013).
+rules:
+  - id: flawx-js-001-sql-concat
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: SQL query built with string concatenation from user input.
+    pattern-either:
+      - pattern: $DB.query("..." + $X, ...)
+      - pattern: $DB.query(`...${$X}...`, ...)
+    metadata:
+      flawx-check-id: FX-JS-001
+      flawx-category: injection
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      owasp:
+        - "A03:2021 - Injection"
+      confidence: HIGH
+      remediation: Use parameterized queries (placeholders) instead of building SQL strings.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+  - id: flawx-js-003-exec
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Shell command built from a variable.
+    pattern: $CP.exec($CMD, ...)
+    metadata:
+      flawx-check-id: FX-JS-003
+      flawx-category: injection
+      flawx-severity: critical
+      cwe: "CWE-78: OS Command Injection"
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: Use execFile/spawn with an argument list and no shell.
+  - id: unmapped-eval
+    languages: [javascript]
+    severity: WARNING
+    message: eval() with dynamic input.
+    pattern: eval($X)

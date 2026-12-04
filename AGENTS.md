@@ -67,6 +67,25 @@ Read before coding: `docs/PLAN.md` (what and why), `docs/ARCHITECTURE.md` (how),
    needed, has a permissive license, and is mentioned in your HANDOFF entry.
 9. **Cross-platform.** It must work on Windows, macOS and Linux. Use `pathlib`, no
    POSIX-only shell calls, and UTF-8 everywhere.
+10. **External tool binaries.** The human downloads tools into `tools/` at the repo root.
+    - `tools/` is git-ignored. Never commit, move or delete anything in it.
+    - **The human does all downloading and installing** (tool binaries, Docker image pulls, new
+      Python packages, `npm install`, schema files). Agents never do it themselves. Before a
+      task that needs something new, stop and tell the human exactly what to get (official
+      URL and which file), where to put it (`tools/<name>/`) and how to check it works. Continue
+      once they confirm.
+    - FlawX code finds tools **only** via PATH or Docker (ADR-002). Never hard-code `tools/` paths
+      in `src/`. To use a tool from `tools/` in your session, prepend its folder to PATH, e.g.
+      PowerShell: `$env:Path = "$PWD\tools\opengrep_windows_x86;$env:Path"`.
+    - Unit tests never need these tools (they use recorded fixtures). Use the tools to record
+      fixtures and for `pytest -m integration`.
+    - Record the version you used in your HANDOFF entry. Run `flawx doctor` to see what's available.
+
+    Currently in `tools/` (keep this list updated):
+
+    | Tool | Version | Path |
+    |---|---|---|
+    | Opengrep | 2.1.0 | `tools/opengrep_windows_x86/opengrep.exe` (Windows build) |
 
 ## 4. Commands
 
@@ -82,6 +101,10 @@ ruff format --check .
 mypy
 pytest                       # unit tests, no network, no Docker
 pytest -m integration        # optional: needs real tools/Docker
+
+# Opengrep rule pack (needs opengrep on PATH, see rule 10)
+opengrep test --config rules/opengrep/javascript rules/opengrep/tests
+# NEVER use `opengrep --validate`, `--config auto` or registry/URL configs: they contact the Semgrep Registry.
 
 # run
 flawx scan ./demo/vulnerable-express
@@ -124,7 +147,8 @@ demo/vulnerable-express/   deliberately vulnerable app used for end-to-end tests
 - Every native check has a `check_id` from `docs/CHECKS.md`. Every finding carries `rule_id`,
   `cwe`, `owasp`, a `remediation` and a severity.
 - Every Opengrep rule needs metadata (`cwe`, `owasp`, `confidence`, `flawx-check-id`,
-  `remediation`) and a test file in `rules/opengrep/tests/` with `// ruleid:` and `// ok:` annotations.
+  `remediation`; optional: `references`, `flawx-category`, `flawx-severity`, see
+  `parsers/opengrep.py`) and a test file in `rules/opengrep/tests/` with `// ruleid:` and `// ok:` annotations.
 - When you implement a check, update its status in `docs/CHECKS.md`.
 - Name tests `test_<unit>_<behaviour>`. Test real fixtures, not mocks of our own code.
 

@@ -1,0 +1,46 @@
+rules:
+  - id: fx-js-004-code-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Dynamic code execution with a non-constant value (eval, new Function, vm, or a string
+      passed to setTimeout/setInterval). User input here lets an attacker run code on the server.
+    pattern-either:
+      - patterns:
+          - pattern: eval($X)
+          - pattern-not: eval("...")
+      - patterns:
+          - pattern-either:
+              - pattern: new Function(..., $BODY)
+              - pattern: Function(..., $BODY)
+          - pattern-not: new Function(..., "...")
+          - pattern-not: Function(..., "...")
+      - patterns:
+          - pattern-either:
+              - pattern: $VM.runInNewContext($X, ...)
+              - pattern: $VM.runInThisContext($X, ...)
+              - pattern: $VM.runInContext($X, ...)
+              - pattern: new $VM.Script($X, ...)
+          - pattern-not: $VM.$F("...", ...)
+          - pattern-not: new $VM.Script("...", ...)
+          - metavariable-regex:
+              metavariable: $VM
+              regex: ^(vm|node:vm)$
+      - pattern: setTimeout("..." + $X, ...)
+      - pattern: setTimeout(`...${$X}...`, ...)
+      - pattern: setInterval("..." + $X, ...)
+      - pattern: setInterval(`...${$X}...`, ...)
+      - pattern: setTimeout($X + "...", ...)
+      - pattern: setInterval($X + "...", ...)
+    metadata:
+      flawx-check-id: FX-JS-004
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Remove eval/new Function/vm on dynamic input. Parse data with `JSON.parse`, map user choices
+        to a fixed table of functions, and pass functions (not strings) to setTimeout/setInterval.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html#do-not-use-dangerous-functions

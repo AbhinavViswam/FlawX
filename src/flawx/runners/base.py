@@ -26,7 +26,7 @@ from enum import StrEnum
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from flawx.models import Finding
+from flawx.models import CoverageStatus, Finding
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ TOOLS: dict[str, ToolSpec] = {
         ToolSpec(
             name="opengrep",
             binaries=("opengrep",),
-            docker_image=None,  # confirm the official image name in FX-012
+            docker_image=None,  # no official image (checked in FX-012): binary only
             install_hint="https://github.com/opengrep/opengrep#installation",
         ),
         ToolSpec(
@@ -300,6 +300,7 @@ class UnitResult:
     """What every unit (adapter, native check, access test) returns. Units never raise."""
 
     findings: list[Finding] = field(default_factory=list)
+    status: CoverageStatus = CoverageStatus.RAN
     coverage_note: str = ""
     errors: list[str] = field(default_factory=list)
     duration_s: float = 0.0

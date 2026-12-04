@@ -1,0 +1,6 @@
+rules:
+  - id: bad-pattern
+    languages: [javascript]
+    severity: ERROR
+    message: broken pattern
+    pattern: db.query(

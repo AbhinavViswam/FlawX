@@ -1,0 +1,50 @@
+rules:
+  - id: fx-js-001-sql-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      SQL query is built with string concatenation or a template literal. If any part comes from
+      user input, an attacker can change the query (SQL injection).
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($SQL, ...)
+              - pattern: $DB.execute($SQL, ...)
+              - pattern: $DB.raw($SQL, ...)
+              - pattern: $DB.$queryRawUnsafe($SQL, ...)
+              - pattern: $DB.$executeRawUnsafe($SQL, ...)
+          - metavariable-pattern:
+              metavariable: $SQL
+              pattern-either:
+                - pattern: '"..." + $X'
+                - pattern: '$X + "..."'
+                - pattern: '`...${$X}...`'
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $SQL = "..." + $X;
+                  ...
+              - pattern-inside: |
+                  $SQL = $X + "...";
+                  ...
+              - pattern-inside: |
+                  $SQL = `...${$X}...`;
+                  ...
+          - pattern-either:
+              - pattern: $DB.query($SQL, ...)
+              - pattern: $DB.execute($SQL, ...)
+              - pattern: $DB.raw($SQL, ...)
+              - pattern: $DB.$queryRawUnsafe($SQL, ...)
+              - pattern: $DB.$executeRawUnsafe($SQL, ...)
+    metadata:
+      flawx-check-id: FX-JS-001
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Use parameterized queries: pass values separately (e.g. `db.query("... WHERE id = $1", [id])`,
+        knex bindings, Sequelize `replacements`, or Prisma's tagged `$queryRaw`). Never build SQL from strings.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html

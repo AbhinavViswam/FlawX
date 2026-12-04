@@ -47,7 +47,7 @@ This keeps units independent, so separate agents can build them in parallel with
 |---|---|---|
 | Gitleaks | `gitleaks` | `zricethezav/gitleaks` |
 | Trivy | `trivy` | `aquasec/trivy` |
-| Opengrep | `opengrep` | (official image; confirm the name in FX-012) |
+| Opengrep | `opengrep` | (none official; binary only, see FX-012) |
 | osv-scanner | `osv-scanner` | `ghcr.io/google/osv-scanner` |
 | Nuclei | `nuclei` | `projectdiscovery/nuclei` |
 | ZAP | `zap.sh`/`zap.bat` | `zaproxy/zap-stable` |

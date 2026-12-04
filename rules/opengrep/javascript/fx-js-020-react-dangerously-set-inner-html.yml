@@ -1,0 +1,32 @@
+rules:
+  - id: fx-js-020-react-dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      `dangerouslySetInnerHTML` renders a non-constant value as raw HTML. If it contains user data
+      that is not sanitized, this is cross-site scripting (XSS).
+    patterns:
+      - pattern-either:
+          - pattern: '<$EL dangerouslySetInnerHTML={{__html: $X}} />'
+          - pattern: '{dangerouslySetInnerHTML: {__html: $X}}'
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: $PURIFY.sanitize(...)
+            - pattern-not: sanitize(...)
+            - pattern-not: sanitizeHtml(...)
+            - pattern-not: xss(...)
+    metadata:
+      flawx-check-id: FX-JS-020
+      flawx-category: xss
+      flawx-severity: high
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Render text with normal JSX (`{value}`), which React escapes. If you must render HTML,
+        sanitize it first, e.g. `DOMPurify.sanitize(html)`.
+      references:
+        - https://react.dev/reference/react-dom/components/common#dangerously-setting-the-inner-html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html

@@ -14,10 +14,10 @@ Severity is the default and may be adjusted by context.
 ### A1 Injection
 | ID | Check | CWE | Sev | Prof | Status |
 |---|---|---|---|---|---|
-| FX-JS-001 | SQL injection: string concat/template literal in `query()`, `knex.raw`, `sequelize.query`, `$queryRawUnsafe` / `$executeRawUnsafe` | 89 | high | Q | planned |
+| FX-JS-001 | SQL injection: string concat/template literal in `query()`, `knex.raw`, `sequelize.query`, `$queryRawUnsafe` / `$executeRawUnsafe` | 89 | high | Q | done |
 | FX-JS-002 | NoSQL injection: `req.body`/`req.query` passed directly into Mongo filters; `$where` usage | 943 | high | S | planned |
-| FX-JS-003 | Command injection: `child_process.exec/execSync` or `spawn(..., {shell:true})` with user input | 78 | critical | Q | planned |
-| FX-JS-004 | Code injection: `eval`, `new Function`, `vm.runIn*`, string `setTimeout` | 95 | high | Q | planned |
+| FX-JS-003 | Command injection: `child_process.exec/execSync` or `spawn(..., {shell:true})` with user input | 78 | critical | Q | done |
+| FX-JS-004 | Code injection: `eval`, `new Function`, `vm.runIn*`, string `setTimeout` | 95 | high | Q | done |
 | FX-JS-005 | Path traversal: `fs.*` / `res.sendFile` / `path.join` with user input and no containment check | 22 | high | S | planned |
 | FX-JS-006 | SSRF: `fetch`/`axios`/`got`/`http.request` with a user-controlled URL | 918 | high | S | planned |
 | FX-JS-007 | Open redirect: `res.redirect(req.query.*)`, Next `redirect()` with user input | 601 | medium | S | planned |
@@ -30,8 +30,8 @@ Severity is the default and may be adjusted by context.
 ### A2 XSS / client-side
 | ID | Check | CWE | Sev | Prof | Status |
 |---|---|---|---|---|---|
-| FX-JS-020 | React `dangerouslySetInnerHTML` with non-sanitized data | 79 | high | Q | planned |
-| FX-JS-021 | DOM sinks: `innerHTML`, `outerHTML`, `document.write`, `insertAdjacentHTML` with dynamic data | 79 | high | Q | planned |
+| FX-JS-020 | React `dangerouslySetInnerHTML` with non-sanitized data | 79 | high | Q | done |
+| FX-JS-021 | DOM sinks: `innerHTML`, `outerHTML`, `document.write`, `insertAdjacentHTML` with dynamic data | 79 | high | Q | done |
 | FX-JS-022 | Reflected XSS: `res.send(req.query.*)` / unescaped template output (`<%-`, `{{{ }}}`) | 79 | high | S | planned |
 | FX-JS-023 | `javascript:` URLs from user data in `href`/`src` | 79 | medium | S | planned |
 | FX-JS-024 | `postMessage` listener without origin check | 346 | medium | S | planned |
@@ -39,25 +39,25 @@ Severity is the default and may be adjusted by context.
 ### A3 Authentication, session, JWT
 | ID | Check | CWE | Sev | Prof | Status |
 |---|---|---|---|---|---|
-| FX-JS-030 | `jwt.decode` used for auth instead of `jwt.verify` | 347 | critical | Q | planned |
+| FX-JS-030 | `jwt.decode` used for auth instead of `jwt.verify` | 347 | critical | Q | done |
 | FX-JS-031 | `jwt.verify` without an `algorithms` allow-list / `none` allowed | 347 | high | S | planned |
-| FX-JS-032 | Hardcoded JWT / session / cookie secret | 798 | high | Q | planned |
+| FX-JS-032 | Hardcoded JWT / session / cookie secret | 798 | high | Q | done |
 | FX-JS-033 | Weak password hashing: md5/sha1/sha256 for passwords, bcrypt rounds < 10 | 916 | high | S | planned |
 | FX-JS-034 | `Math.random()` used for tokens/IDs/OTPs | 338 | medium | S | planned |
 | FX-JS-035 | Non-constant-time secret comparison (`===` on tokens/HMACs) | 208 | low | S | planned |
-| FX-JS-036 | Cookies set without `httpOnly` / `secure` / `sameSite` | 614 | medium | Q | planned |
+| FX-JS-036 | Cookies set without `httpOnly` / `secure` / `sameSite` | 614 | medium | Q | done |
 | FX-JS-037 | `express-session` default/weak secret, insecure cookie config | 1004 | medium | S | planned |
 
 ### A4 Configuration & framework
 | ID | Check | CWE | Sev | Prof | Status |
 |---|---|---|---|---|---|
-| FX-JS-040 | CORS `origin: '*'` / reflected origin together with `credentials: true` | 942 | high | Q | planned |
+| FX-JS-040 | CORS `origin: '*'` / reflected origin together with `credentials: true` | 942 | high | Q | done |
 | FX-JS-041 | Express app without `helmet` (or equivalent headers) | 693 | low | S | planned |
 | FX-JS-042 | `x-powered-by` not disabled | 200 | info | S | planned |
 | FX-JS-043 | Stack traces / error objects sent to the client | 209 | medium | S | planned |
 | FX-JS-044 | Mass assignment: `Model.create(req.body)` / `update(req.body)` / spread of `req.body` into DB calls | 915 | medium | S | planned |
 | FX-JS-045 | File upload without size limit / type filter (multer, formidable, busboy) | 434 | medium | S | planned |
-| FX-JS-046 | TLS verification disabled: `rejectUnauthorized:false`, `NODE_TLS_REJECT_UNAUTHORIZED=0` | 295 | high | Q | planned |
+| FX-JS-046 | TLS verification disabled: `rejectUnauthorized:false`, `NODE_TLS_REJECT_UNAUTHORIZED=0` | 295 | high | Q | done |
 | FX-JS-047 | Weak crypto: `createCipher` (deprecated), ECB, static IV, md5/sha1 for integrity | 327 | medium | S | planned |
 | FX-JS-048 | Sensitive data logged (`console.log` of password/token/authorization) | 532 | low | S | planned |
 | FX-JS-049 | No CSRF protection on cookie-authenticated state-changing routes (heuristic) | 352 | medium | S | planned |
@@ -70,7 +70,7 @@ Severity is the default and may be adjusted by context.
 | FX-NX-003 | Secret-looking values in `NEXT_PUBLIC_*` env vars (exposed to the browser) | 200 | high | Q | planned |
 | FX-NX-004 | `getServerSideProps`/server components passing whole DB objects to the client (over-exposure) | 213 | medium | S | planned |
 | FX-NX-005 | `next.config` `images.remotePatterns` wildcard host (SSRF / abuse) | 918 | medium | S | planned |
-| FX-NX-006 | `productionBrowserSourceMaps: true` | 540 | medium | Q | planned |
+| FX-NX-006 | `productionBrowserSourceMaps: true` | 540 | medium | Q | done |
 | FX-NX-007 | Middleware `matcher` that leaves protected paths unmatched (heuristic) | 862 | medium | S | planned |
 
 ## B. Dependencies & supply chain

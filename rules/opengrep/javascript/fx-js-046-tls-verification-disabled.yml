@@ -1,0 +1,24 @@
+rules:
+  - id: fx-js-046-tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is disabled. Anyone on the network path can intercept and
+      change this traffic (man-in-the-middle).
+    pattern-either:
+      - pattern: '{..., rejectUnauthorized: false, ...}'
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = 0
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
+    metadata:
+      flawx-check-id: FX-JS-046
+      flawx-category: tls
+      flawx-severity: high
+      cwe: ["CWE-295: Improper Certificate Validation"]
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      confidence: HIGH
+      remediation: >-
+        Remove `rejectUnauthorized: false` / `NODE_TLS_REJECT_UNAUTHORIZED=0`. For internal or
+        self-signed certificates, pass the CA explicitly with the `ca` option instead.
+      references:
+        - https://nodejs.org/api/tls.html#tlsconnectoptions-callback

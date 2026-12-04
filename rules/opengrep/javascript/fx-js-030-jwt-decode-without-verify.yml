@@ -1,0 +1,61 @@
+rules:
+  - id: fx-js-030-jwt-decode-without-verify
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      `jwt.decode()` reads a token without checking its signature, and this function never calls
+      `jwt.verify()`. Anyone can forge such a token, so it must not be used for authentication.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $JWT = require("jsonwebtoken");
+              ...
+          - pattern-inside: |
+              import $JWT from "jsonwebtoken";
+              ...
+          - pattern-inside: |
+              import * as $JWT from "jsonwebtoken";
+              ...
+      - pattern: $JWT.decode(...)
+      - pattern-not-inside: |
+          function $F(...) {
+            ...
+            $JWT.verify(...);
+            ...
+          }
+      - pattern-not-inside: |
+          function $F(...) {
+            ...
+            $V = $JWT.verify(...);
+            ...
+          }
+      - pattern-not-inside: |
+          function (...) {
+            ...
+            $V = $JWT.verify(...);
+            ...
+          }
+      - pattern-not-inside: |
+          ($ARGS) => {
+            ...
+            $JWT.verify(...);
+            ...
+          }
+      - pattern-not-inside: |
+          ($ARGS) => {
+            ...
+            $V = $JWT.verify(...);
+            ...
+          }
+    metadata:
+      flawx-check-id: FX-JS-030
+      flawx-category: auth
+      flawx-severity: critical
+      cwe: ["CWE-347: Improper Verification of Cryptographic Signature"]
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Use `jwt.verify(token, key, { algorithms: ["HS256"] })` (or your algorithm) and trust only
+        the payload it returns. Use `jwt.decode` only for non-security display purposes.
+      references:
+        - https://github.com/auth0/node-jsonwebtoken#jwtdecodetoken--options

@@ -1,0 +1,1 @@
+{"version":3,"file":"app.js","sources":["../src-client/greet.js"],"sourcesContent":["// internal: greeting widget, TODO remove debug endpoint /tools/calc before launch\nfunction greet() {}\n"],"names":[],"mappings":"AAAA"}

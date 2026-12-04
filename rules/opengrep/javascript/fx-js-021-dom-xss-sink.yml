@@ -1,0 +1,35 @@
+rules:
+  - id: fx-js-021-dom-xss-sink
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A non-constant value is written into the page as HTML (innerHTML, outerHTML,
+      insertAdjacentHTML or document.write). Unsanitized user data here is DOM-based XSS.
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+          - pattern: $EL.innerHTML += $X
+          - pattern: $EL.insertAdjacentHTML($POS, $X)
+          - pattern: document.write($X)
+          - pattern: document.writeln($X)
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: '`...`'
+            - pattern-not: $PURIFY.sanitize(...)
+            - pattern-not: sanitize(...)
+            - pattern-not: sanitizeHtml(...)
+    metadata:
+      flawx-check-id: FX-JS-021
+      flawx-category: xss
+      flawx-severity: high
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Use `textContent` (or `innerText`) for text. If HTML is required, sanitize it first with
+        DOMPurify, or build elements with `document.createElement`.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html

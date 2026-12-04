@@ -1,0 +1,60 @@
+rules:
+  - id: fx-js-003-command-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A shell command is built from a non-constant value. If it contains user input, an attacker
+      can run their own commands on the server (command injection).
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $CP = require("child_process");
+                      ...
+                  - pattern-inside: |
+                      import $CP from "child_process";
+                      ...
+                  - pattern-inside: |
+                      import * as $CP from "child_process";
+                      ...
+              - pattern-either:
+                  - pattern: $CP.exec($CMD, ...)
+                  - pattern: $CP.execSync($CMD, ...)
+                  - pattern: '$CP.spawn($CMD, $ARGS, {..., shell: true, ...})'
+                  - pattern: '$CP.spawnSync($CMD, $ARGS, {..., shell: true, ...})'
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      const {..., exec, ...} = require("child_process");
+                      ...
+                  - pattern-inside: |
+                      import {..., exec, ...} from "child_process";
+                      ...
+              - pattern: exec($CMD, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      const {..., execSync, ...} = require("child_process");
+                      ...
+                  - pattern-inside: |
+                      import {..., execSync, ...} from "child_process";
+                      ...
+              - pattern: execSync($CMD, ...)
+          - pattern: require("child_process").exec($CMD, ...)
+          - pattern: require("child_process").execSync($CMD, ...)
+      - pattern-not: $F("...", ...)
+      - pattern-not: $O.$F("...", ...)
+      - pattern-not: require("child_process").$F("...", ...)
+    metadata:
+      flawx-check-id: FX-JS-003
+      flawx-category: injection
+      flawx-severity: critical
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Use `execFile`/`spawn` with a fixed program and an argument array, without `shell: true`.
+        Validate user input against an allow-list before passing it as an argument.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html#do-not-use-dangerous-functions

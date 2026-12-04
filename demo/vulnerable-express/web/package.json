@@ -1,0 +1,8 @@
+{
+  "name": "flawx-vulnerable-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Next.js part of the FlawX demo. FX-DEP-004: deliberately has no lockfile.",
+  "scripts": { "dev": "next dev -H 127.0.0.1", "build": "next build" },
+  "dependencies": { "next": "14.2.3", "react": "18.3.1", "react-dom": "18.3.1" }
+}

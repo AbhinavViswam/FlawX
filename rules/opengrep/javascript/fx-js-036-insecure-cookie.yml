@@ -1,0 +1,28 @@
+rules:
+  - id: fx-js-036-insecure-cookie
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Cookie is set without `httpOnly: true` and/or `secure: true`. Scripts (and XSS) can read it,
+      or it can be sent over plain HTTP. Also set `sameSite`.
+    pattern-either:
+      - pattern: $RES.cookie($NAME, $VALUE)
+      - patterns:
+          - pattern: $RES.cookie($NAME, $VALUE, {...})
+          - pattern-not: '$RES.cookie($NAME, $VALUE, {..., httpOnly: true, ...})'
+      - patterns:
+          - pattern: $RES.cookie($NAME, $VALUE, {...})
+          - pattern-not: '$RES.cookie($NAME, $VALUE, {..., secure: true, ...})'
+    metadata:
+      flawx-check-id: FX-JS-036
+      flawx-category: session
+      flawx-severity: medium
+      cwe: ["CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute",
+            "CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: MEDIUM
+      remediation: >-
+        Set `{ httpOnly: true, secure: true, sameSite: "lax" }` (or "strict") on cookies that carry
+        sessions or tokens.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies

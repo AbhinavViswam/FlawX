@@ -1,0 +1,20 @@
+rules:
+  - id: fx-nx-006-production-browser-source-maps
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      `productionBrowserSourceMaps: true` publishes your original frontend source code (including
+      comments and internal logic) to every visitor.
+    pattern: '{..., productionBrowserSourceMaps: true, ...}'
+    metadata:
+      flawx-check-id: FX-NX-006
+      flawx-category: info-disclosure
+      flawx-severity: medium
+      cwe: ["CWE-540: Inclusion of Sensitive Information in Source Code"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: HIGH
+      remediation: >-
+        Remove `productionBrowserSourceMaps` from next.config (default is false). If you need
+        source maps for error tracking, upload them privately (e.g. to Sentry) instead of serving them.
+      references:
+        - https://nextjs.org/docs/app/api-reference/config/next-config-js/productionBrowserSourceMaps

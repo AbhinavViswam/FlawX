@@ -60,3 +60,160 @@ pydantic 2.14.4, rich 15.0.0, ruff 0.17.6, mypy 2.4.1, pytest 9.2.0.
 **Next:** M0 is done. Several tasks are unblocked now and can run in parallel with separate files:
 FX-010/011/012 (Gitleaks/Trivy/Opengrep adapters), FX-015, FX-016, FX-017, and FX-019 (demo app).
 FX-012 is the most valuable one next, because it unblocks the rule pack (FX-013).
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-017
+**Done:**
+- `report/json_out.py`: `scan_to_json`, `write_json`, `load_json`. The JSON report is the `Scan`
+  model as-is, with every field present.
+- `report/sarif.py`: `scan_to_sarif`, `scan_to_sarif_json`, `write_sarif`. The full FlawX→SARIF
+  mapping is documented in the module docstring:
+  - levels, and `security-severity` for GitHub;
+  - tags (security, category, CWE-n, OWASP-…);
+  - `partialFingerprints["flawx/v1"]`;
+  - `baselineState`, with suppressions for ignored findings;
+  - physical locations (relative to `%SRCROOT%`) for files and manifests, logical locations for
+    url, domain, image and package;
+  - optional `originalUriBaseIds`.
+- Tests: `tests/unit/test_report_json_sarif.py` (20 tests).
+**In progress / unfinished:** Not wired into `flawx scan` yet (FX-020). The SARIF output is
+structurally tested but **not validated against the official schema**; that's new task FX-023.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (133 passed)
+**New deps / pinned tool versions:** none.
+**Gotchas:**
+- The human chose FX-017 before FX-012 because Opengrep isn't installed and has no official Docker
+  image. FX-012 needs real recorded Opengrep output, so ask the human before downloading the
+  Opengrep binary.
+- GitHub code scanning may want a physical location for every result; FX-052 should check how it
+  handles results that only have logical locations (URL and domain findings).
+**Next:** Two tasks need no external tools: FX-015 (dedupe + scoring + grade) and FX-016 (SQLite).
+FX-012 can start once Opengrep is available.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-012
+**Done:**
+- `parsers/opengrep.py`: `parse(output, root) -> OpengrepParseResult(findings, errors, version,
+  files_scanned)`. It never raises: bad records are skipped with a warning and garbage input returns
+  an error. The rule-metadata mapping table is in the module docstring:
+  - `flawx-check-id` becomes `rule_id`;
+  - `cwe` and `owasp` are parsed from strings or lists;
+  - optional `flawx-category` and `flawx-severity`;
+  - results without a mapping are still reported, with a warning;
+  - `is_ignored` (nosemgrep) results are dropped.
+- `runners/opengrep.py`: `run(target, exclude, rules_dir, timeout, resolver) -> UnitResult`.
+  - Runs `opengrep scan --config <local dir> --json --quiet --exclude … .` with cwd = the target.
+  - `--config` is always a local directory, never `auto`, a registry name or a URL, because those
+    would contact the Semgrep Registry.
+  - It's skipped when Opengrep or the rules are missing.
+  - It's marked failed when the exit code isn't 0 or 1 and there are no findings.
+  - `default_rules_dir()` = `$FLAWX_OPENGREP_RULES` or `<repo>/rules/opengrep`.
+- `runners/base.py`: `UnitResult.status: CoverageStatus` (additive, default `ran`); the opengrep
+  `ToolSpec` comment now says there's no official image.
+- Fixtures: `tests/fixtures/opengrep/`. These are real Opengrep 2.1.0 outputs (findings, empty,
+  partial parse error, invalid rule) plus the sample projects and test-only rules used to record
+  them. Its README has the exact recording command.
+- Tests: `tests/unit/test_parser_opengrep.py`.
+  - 21 unit tests use the recorded fixtures and a fake `opengrep` that prints them.
+  - 1 `integration` test runs the real binary and checks its fingerprints equal the fixture's.
+- Docs: AGENTS.md rule 10 (the `tools/` folder, added this session at the human's request),
+  the AGENTS.md rule-metadata line, the ARCHITECTURE tool table, and TASKS (new FX-024).
+**In progress / unfinished:**
+- `rules/opengrep/` is still empty, so a real scan is skipped with "no Opengrep rules (FX-013)".
+- Not wired into `flawx scan` yet (FX-020).
+- The rules aren't packaged into the wheel yet (FX-024).
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (154 passed, 1 skipped = integration
+without opengrep on PATH) · `pytest -m integration` with opengrep on PATH ✅
+**New deps / pinned tool versions:** Opengrep **2.1.0** (Windows build) in
+`tools/opengrep_windows_x86/`, downloaded by the human. No Python deps added.
+**Gotchas:**
+- Opengrep prefixes `check_id` with the config folder name (`rules.flawx-js-001-…`); the parser
+  uses the last segment as `tool_rule_id`.
+- On Windows, result paths use `\`; `Location` normalizes them to `/`.
+- A file that fails to parse still exits 0, with a `PartialParsing` error in the JSON.
+- A rule parse error exits 2.
+- Opengrep isn't on the human's PATH yet. Prepend it for your session (see AGENTS.md rule 10).
+- The default `pytest` run also collects `integration` tests; they skip when the tool is missing.
+**Next:** FX-013 (the FlawX JS/TS rule pack, Q-profile rules from CHECKS.md, each with a
+`rules/opengrep/tests/` file). It's now unblocked and Opengrep is available to test the rules
+(`opengrep test` / `--test`). FX-015, FX-016 and FX-019 also need no external tools.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-013
+**Done:**
+- The first FlawX rule pack: 11 Opengrep rules in `rules/opengrep/javascript/`, one rule per file,
+  each file named after its rule id. They cover every Q-profile FX-JS/FX-NX check except FX-NX-003,
+  which is a native check (FX-021):
+  - FX-JS-001 SQLi (concat/template literal in query/execute/raw/$queryRawUnsafe, including via a variable);
+  - FX-JS-003 command injection (child_process exec/execSync, spawn with shell:true; require,
+    import and destructured forms);
+  - FX-JS-004 eval/new Function/vm/string setTimeout;
+  - FX-JS-020 dangerouslySetInnerHTML;
+  - FX-JS-021 DOM sinks;
+  - FX-JS-030 jwt.decode without verify in the same function;
+  - FX-JS-032 hardcoded JWT/session/cookie secrets;
+  - FX-JS-036 cookie without httpOnly/secure;
+  - FX-JS-040 CORS credentials + any/reflected origin;
+  - FX-JS-046 TLS verification off;
+  - FX-NX-006 productionBrowserSourceMaps.
+- Test files in `rules/opengrep/tests/`, with `// ruleid:` and `// ok:` cases, including false-positive
+  guards such as `regex.exec`, Prisma tagged `$queryRaw`, sanitized HTML and env-based secrets.
+- `tests/unit/test_rules_opengrep.py`. Its unit tests read only the YAML and check:
+  - one rule per file, with the file named after the rule;
+  - the required metadata is present and valid;
+  - each rule matches its CHECKS.md row (severity and CWE);
+  - each rule has an annotated test file;
+  - every Q-profile check is covered.
+  Its integration test runs `opengrep test`.
+- CHECKS.md: the 11 checks are now `done`. AGENTS.md section 4: the rule-test command, plus a
+  warning never to use `--validate` or `--config auto`.
+**In progress / unfinished:** Not wired into `flawx scan` yet (FX-020). The rules are pattern-based
+(no taint tracking), so confidence is mostly MEDIUM. FX-022 can add taint mode for the S-profile rules.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (200 passed, 2 skipped = integration) ·
+`pytest -m integration` with opengrep on PATH ✅ · `opengrep test` 11/11 ✅
+**New deps / pinned tool versions:** none. Opengrep 2.1.0 is from `tools/`.
+**Gotchas:**
+- `opengrep --validate` runs `p/semgrep-rule-lints` from the Semgrep Registry, which is a network
+  call. Use `opengrep test` only.
+- In YAML, quote any pattern containing `{...: ...}` or JSX, or it fails to parse.
+- In `patterns`, a branch that has only `metavariable-pattern` or only `pattern-inside` is invalid
+  ("needs a positive term"); repeat the `pattern-either` of calls inside each branch.
+- `function $F(...)` doesn't match anonymous `function (...)`; add both forms.
+- Running `runners/opengrep.run()` on `tests/fixtures/opengrep/project` with the real pack finds
+  FX-JS-001 ×2, FX-JS-003 and FX-JS-004.
+**Next:** FX-015 (dedupe + scoring + grade), FX-016 (SQLite) or FX-019 (demo app). None of them
+needs a download. FX-019 is the most useful next one: it's the target for the M1 end-to-end test,
+and these rules can be checked against it straight away.
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-019
+**Done:**
+- `demo/vulnerable-express/`: a deliberately vulnerable Express app. It binds to 127.0.0.1:3000
+  only and uses a fake in-memory DB, so there's no real database. It has a `web/` Next.js part.
+- `expected-findings.json` (format `flawx-demo-expected/1`):
+  - 30 planted expectations: 22 code-mode (14 opengrep, plus trivy/gitleaks/native) and 8 url-mode.
+  - `not_demonstrable` with reasons: FX-DEP-003 (we won't plant a real malicious package), and
+    FX-WEB-002/006/007 (they need HTTPS; the demo is plain HTTP).
+- The demo README lists every fake secret and the human-only setup steps.
+- `.gitignore` now un-ignores `demo/vulnerable-express/.env` and `web/.env.production`. These are
+  committed on purpose for FX-SEC-003 and FX-NX-003.
+- `tests/unit/test_demo_app.py` checks that:
+  - every Q check is planted or explained;
+  - each planted snippet really exists;
+  - the app binds to localhost;
+  - `web/` has no lockfile;
+  - the secrets are obviously fake;
+  - (integration) Opengrep finds **exactly** the 14 expected code findings, with no extras.
+**In progress / unfinished:**
+- **Waiting on the human:** `package-lock.json` for the demo. They need to run
+  `npm install --package-lock-only --ignore-scripts` in `demo/vulnerable-express/`. Until then the
+  FX-DEP-001 entry (marked `requires`) can't be verified, and the root has no lockfile either.
+- The Gitleaks, Trivy and native expectations are written but not verified, because those
+  adapters don't exist yet. FX-010, FX-011 and FX-021 must check them against real tool output
+  and fix `expected-findings.json` if a tool disagrees. One risk: Gitleaks' AWS rule (entropy or
+  allowlist) might not match `AKIAFLAWXDEMOK3Y7Q2Z`.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (226 passed, 3 skipped = integration) ·
+`pytest -m integration` with opengrep on PATH ✅ (3 passed)
+**New deps / pinned tool versions:** none in Python. The demo pins old npm versions on purpose
+(lodash 4.17.15, express 4.17.1, jsonwebtoken 8.5.1, …); they're never installed by agents.
+**Gotchas:**
+- The demo's fake secrets may trigger GitHub push protection. They're test data and can be allowed.
+- `express.static` hides dotfiles by default, so the demo passes `dotfiles: "allow"` to expose `/.env`.
+- To keep `expected-findings.json` stable, entries use `snippet` instead of line numbers.
+**Next:** M1's remaining no-download tasks are FX-015 (dedupe/scoring/grade) and FX-016 (SQLite).
+FX-010 (Gitleaks) and FX-011 (Trivy) need the human to provide the tools first (Docker pull or binary).

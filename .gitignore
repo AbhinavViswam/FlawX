@@ -25,9 +25,16 @@ demo/**/node_modules/
 .env
 .env.*
 !.env.example
+# The demo app commits fake .env files on purpose (FX-SEC-003, FX-NX-003).
+!demo/vulnerable-express/.env
+!demo/vulnerable-express/web/.env.production
 
 # OS / editors
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
+
+# Locally downloaded external tools (opengrep, etc.). Never commit binaries.
+tools/
+.tools/
