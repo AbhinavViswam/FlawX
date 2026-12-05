@@ -68,7 +68,7 @@ shared files can be done in parallel by different agents.
 | FX-044 | Exposed files, source maps, dir listing, verbose errors, methods (FX-WEB-009..011, 013, 014) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-045 | DNS/email (FX-WEB-021, 022, 024) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-046 | Nuclei adapter, curated safe template list (FX-WEB-023, 025) | FX-004 | todo |
-| FX-047 | ZAP baseline adapter (FX-WEB-026) | FX-004 | todo |
+| FX-047 | ZAP baseline adapter (FX-WEB-026) | FX-004 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-048 | Client bundle analysis: secrets, internal URLs, outdated libs, SRI, mixed content (FX-WEB-017..020, FX-SEC-004) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-049 | GraphQL introspection + Swagger exposure (FX-WEB-015, 016) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-039 | `flawx scan --url` end-to-end + demo app served locally in integration test | FX-040..FX-049 | todo |

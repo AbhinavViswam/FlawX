@@ -878,3 +878,31 @@ cookie → 22 checks, 44 requests, 8 correct findings, no cookie value leaked.
 report changes needed.
 **Next:** waiting on the human for: `npm ci` in the demo (FX-039), Nuclei (FX-046), and ZAP via
 Docker (FX-047; Docker Desktop must be running).
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-047
+**Done:** ZAP baseline adapter (FX-WEB-026), Docker only.
+- `runners/zap.py`:
+  - `zap-baseline.py` (1-min spider + passive rules) with `-z -silent` (no update checks or
+    call-home), `-I -s -J`.
+  - Image pinned by digest (ZAP 2.17.1); report via a temp `/zap/wrk` mount (rw).
+  - localhost → host.docker.internal.
+  - Exit codes 0/1/2 OK, 3 error. A local zap.sh install → skipped with a note.
+- `parsers/zap.py`: one finding per alert (per cookie for cookie alerts), located on the scanned
+  page when possible, other URLs in the evidence; host.docker.internal is mapped back; HTML →
+  text; cookie values masked; confidence 0 (ZAP false positive) dropped. `ZAP_TO_FLAWX` maps 12
+  passive rules to FX-WEB-001/002/003/004/005/008/012 and adds `NATIVE_CWE`; others are
+  FX-WEB-026.
+- **Dedupe (ADR-016):** URL findings now also key on rule_id (+ tool rule for umbrella rules).
+  This fixes a latent bug where native FX-WEB-001 and FX-WEB-004 (both CWE-693) on the same page
+  merged.
+- `runners/base.ToolSpec.image_ref` supports `sha256:` digests (`image@sha256:...`).
+- Orchestrator unit `zap-baseline` (URL, standard/deep). Fixture `tests/fixtures/zap/baseline.json`
+  is a real report (cookie value scrubbed, no personal data). Tests in `test_parser_zap.py` (19)
+  plus 3 URL dedupe tests.
+**Verified live:** Docker Desktop on Windows forwards host.docker.internal to the host's
+**loopback**, so 127.0.0.1-bound apps are scannable (tested). A test server bound to 0.0.0.0 was
+refused by the permission system, which is correct: don't expose servers. Native + ZAP via the
+pipeline: 13 raw → 7 merged findings, with both sources listed (ZAP ~16-25 s).
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (824 passed) · integration ✅ (6).
+**Next:** FX-039 (`--url` end-to-end against the demo; needs `npm ci` in the demo), FX-046 (Nuclei;
+needs the human's download).

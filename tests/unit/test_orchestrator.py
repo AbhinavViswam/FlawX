@@ -311,8 +311,10 @@ def test_orchestrator_scan_units_skips_missing_opengrep(
         "trivy",
         "project-hygiene",
         "web-passive",
+        "zap-baseline",
     }
     assert by_unit["web-passive"].note == "no url target"
+    assert by_unit["zap-baseline"].note == "no url target"
     tools = [c for c in result.coverage if c.unit not in ("project-hygiene", "web-passive")]
     assert all(c.status is CoverageStatus.SKIPPED for c in tools)
     assert by_unit["project-hygiene"].status is CoverageStatus.RAN  # native, needs no tool

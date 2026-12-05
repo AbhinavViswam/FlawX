@@ -30,6 +30,8 @@ from flawx.models import Confidence, Finding, Location, LocationKind
 _CONFIDENCE_RANK = {Confidence.LOW: 0, Confidence.MEDIUM: 1, Confidence.HIGH: 2}
 
 GroupKey = tuple[Hashable, ...]
+# Catch-all rules for a tool's unmapped results (Nuclei templates, ZAP alerts): FX-WEB-025/026.
+UMBRELLA_RULES = frozenset({"FX-WEB-025", "FX-WEB-026"})
 
 
 def location_key(location: Location) -> GroupKey:
@@ -59,6 +61,13 @@ def group_key(finding: Finding) -> GroupKey:
         key += ("rule", finding.rule_id)
     if finding.location.kind is LocationKind.PACKAGE:
         key += ("advisory", finding.tool_rule_id or finding.rule_id)
+    if finding.location.kind is LocationKind.URL:
+        # ADR-016: many different web issues share a CWE (e.g. 693 for CSP *and* nosniff), so URL
+        # findings only merge with the same FlawX rule. Tools map their alerts to FlawX rules;
+        # catch-all rules (a tool's unmapped alerts) also need the same tool rule.
+        key += ("rule", finding.rule_id)
+        if finding.rule_id in UMBRELLA_RULES:
+            key += ("tool-rule", finding.tool_rule_id)
     return key
 
 

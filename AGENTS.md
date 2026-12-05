@@ -88,6 +88,7 @@ Read before coding: `docs/PLAN.md` (what and why), `docs/ARCHITECTURE.md` (how),
     | Opengrep | 2.1.0 | `tools/opengrep_windows_x86/opengrep.exe` (Windows build) |
     | Gitleaks | 8.30.1 | `tools/gitleaks_8.30.1_windows_x64/gitleaks.exe` |
     | Trivy | 0.77.0 | `tools/trivy_0.77.0_windows-64bit/trivy.exe` (the vulnerability DB is downloaded by the human on first run) |
+    | ZAP | 2.17.1 | Docker image `zaproxy/zap-stable@sha256:d0fa70b1…9437c` (pulled by the human; Docker Desktop must be running) |
 
 ## 4. Commands
 

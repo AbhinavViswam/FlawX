@@ -66,7 +66,10 @@ class ToolSpec:
     def image_ref(self) -> str | None:
         if self.docker_image is None:
             return None
-        return f"{self.docker_image}:{self.image_tag}" if self.image_tag else self.docker_image
+        if not self.image_tag:
+            return self.docker_image
+        separator = "@" if self.image_tag.startswith("sha256:") else ":"  # digest or tag
+        return f"{self.docker_image}{separator}{self.image_tag}"
 
 
 TOOLS: dict[str, ToolSpec] = {

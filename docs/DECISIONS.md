@@ -156,3 +156,19 @@ every rule is selected, the files are passed as separate `--config` arguments an
 says "N of M rules (<profile> profile)". The catalogue, which is curated per check, decides what's
 "quick"; confidence stays a per-finding signal for scoring.
 Consequences: Adding a rule means picking its profile in CHECKS.md and tagging the rule the same.
+
+## ADR-016: URL findings merge only on the same FlawX rule; tools map alerts to FlawX rules
+Date: 2026-12-05 · Status: accepted · Author: Claude (Opus 5.5). Refines ADR-010 for URL locations.
+Context: Many different web issues share a CWE (CWE-693 is used for both "no CSP" and "no
+nosniff"). ADR-010's "same category + location + overlapping CWE" rule therefore merged
+*different* header problems on the same URL. This showed up when adding ZAP, whose passive rules
+overlap FlawX's native web checks.
+Decision: For `url` locations the dedupe group key also includes `rule_id`, plus `tool_rule_id`
+for umbrella rules (FX-WEB-025 Nuclei, FX-WEB-026 ZAP), so only the same issue merges. Tool
+adapters map their alerts onto FlawX rules where FlawX has an equivalent check (ZAP:
+`parsers/zap.ZAP_TO_FLAWX`, e.g. 10038 → FX-WEB-001) and add the native rule's CWE, so a ZAP alert
+and the native finding merge into one finding listing both sources. Unmapped alerts stay under the
+umbrella rule. ZAP results are one finding per alert (per cookie for cookie alerts), not per URL,
+with the other URLs in the evidence. File and package locations keep ADR-010 unchanged.
+Consequences: New URL adapters must provide a mapping table to benefit from merging; without one
+their results simply don't merge (no wrong merges).

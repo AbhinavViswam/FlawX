@@ -341,3 +341,38 @@ def test_dedupe_keeps_merge_history_across_both_passes() -> None:
     assert sorted(merged.sources) == ["gitleaks", "gitleaks-history", "opengrep"]
     absorbed_sources = sorted(s for m in merged.extra["merged"] for s in m["sources"])
     assert absorbed_sources == ["gitleaks", "gitleaks-history"]
+
+
+# ---------------------------------------------------------------- URL findings (ADR-016)
+
+
+def url_finding(rule_id: str, cwe: int, source: str, tool_rule: str | None = None) -> Finding:
+    loc = Location(kind=LocationKind.URL, url="http://127.0.0.1:3000/", method="GET")
+    return finding(
+        rule_id,
+        loc,
+        category=Category.HEADERS,
+        cwe=[cwe],
+        sources=[source],
+        tool_rule_id=tool_rule,
+        evidence=f"{rule_id}-{tool_rule}",
+    )
+
+
+def test_dedupe_url_findings_need_the_same_rule() -> None:
+    csp = url_finding("FX-WEB-001", 693, "web-passive")
+    nosniff = url_finding("FX-WEB-004", 693, "web-passive")
+    assert len(dedupe([csp, nosniff])) == 2  # same URL + CWE, different issues
+
+
+def test_dedupe_url_same_rule_across_tools_merges() -> None:
+    native = url_finding("FX-WEB-001", 693, "web-passive")
+    zap = url_finding("FX-WEB-001", 693, "zap-baseline", "zap-10038")
+    (merged,) = dedupe([native, zap])
+    assert sorted(merged.sources) == ["web-passive", "zap-baseline"]
+
+
+def test_dedupe_umbrella_rule_needs_same_tool_rule() -> None:
+    a = url_finding("FX-WEB-026", 497, "zap-baseline", "zap-10036")
+    b = url_finding("FX-WEB-026", 497, "zap-baseline", "zap-10037")
+    assert len(dedupe([a, b])) == 2

@@ -134,7 +134,7 @@ Severity is the default and may be adjusted by context.
 | FX-WEB-023 | Subdomain takeover (dangling CNAME) | Nuclei | high | S | planned |
 | FX-WEB-024 | Missing `security.txt` | native | info | S | done |
 | FX-WEB-025 | Known CVEs / misconfig / exposed panels (curated **safe** template set) | Nuclei | per template | S | planned |
-| FX-WEB-026 | ZAP baseline passive scan (spider + passive rules) | ZAP | per alert | S | planned |
+| FX-WEB-026 | ZAP baseline passive scan (spider + passive rules) | ZAP | per alert | S | done |
 
 ## F. Web: active (gated: local/confirmed only)
 | ID | Check | Engine | Sev | Prof | Status |

@@ -275,7 +275,7 @@ def default_units() -> list[Unit]:
     """Every unit FlawX ships. Adapter/check tasks register theirs here."""
     from flawx.checks.code import project_hygiene
     from flawx.checks.web import base as web_base
-    from flawx.runners import gitleaks, opengrep, trivy
+    from flawx.runners import gitleaks, opengrep, trivy, zap
 
     def run_opengrep(ctx: UnitContext) -> UnitResult:
         if ctx.path is None:  # pragma: no cover - PATH units always get a path
@@ -323,6 +323,9 @@ def default_units() -> list[Unit]:
     def run_web_passive(ctx: UnitContext) -> UnitResult:
         return web_base.run(ctx.target, ctx.config, profile=ctx.profile)
 
+    def run_zap_baseline(ctx: UnitContext) -> UnitResult:
+        return zap.run(ctx.target, timeout=ctx.timeout_s)
+
     return [
         Unit(
             id=gitleaks.UNIT_ID,
@@ -357,6 +360,13 @@ def default_units() -> list[Unit]:
             run=run_web_passive,
             target_kind=TargetKind.URL,
             timeout_s=300.0,
+        ),
+        Unit(
+            id=zap.UNIT_ID,
+            run=run_zap_baseline,
+            target_kind=TargetKind.URL,
+            profiles=frozenset({Profile.STANDARD, Profile.DEEP}),
+            timeout_s=zap.DEFAULT_TIMEOUT_S,
         ),
         Unit(
             id=opengrep.UNIT_ID,
