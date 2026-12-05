@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -190,3 +192,171 @@ def test_doctor_shows_fake_binary(fake_path: Path) -> None:
     assert result.exit_code == 0
     assert "binary" in result.stdout
     assert f"{len(TOOLS) - 1} tool(s) missing" in result.stdout
+
+
+# ---------------------------------------------------------------- versions (FX-006)
+
+from flawx.runners import base as base_module  # noqa: E402
+from flawx.runners.base import parse_version, version_in_range  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        ("2.1.0", "2.1.0"),
+        ("8.30.1\n", "8.30.1"),
+        ("Version: 0.77.0\nVulnerability DB:", "0.77.0"),
+        ("v3.4.10", "3.4.10"),
+        ("\n\n1.2", "1.2"),
+        ('{"version": "1.0"}', None),
+        ("opengrep 2.1.0", None),
+        ("", None),
+    ],
+)
+def test_runner_base_parse_version(output: str, expected: str | None) -> None:
+    assert parse_version(output) == expected
+
+
+@pytest.mark.parametrize(
+    ("version", "ok"),
+    [("8.19", True), ("8.19.0", True), ("8.30.1", True), ("8.18.4", False), ("9.0.0", False)],
+)
+def test_runner_base_version_in_range(version: str, ok: bool) -> None:
+    assert version_in_range(version, TOOLS["gitleaks"]) is ok
+
+
+def resolver_with(version: str | None, docker: bool) -> ToolResolver:
+    def which(name: str) -> str | None:
+        if name == "docker":
+            return "/usr/bin/docker" if docker else None
+        return f"/bin/{name}"
+
+    return ToolResolver(which=which, version_probe=lambda path, args: version)
+
+
+def test_runner_base_supported_version_uses_binary() -> None:
+    resolved = resolver_with("8.30.1", docker=True).resolve(TOOLS["gitleaks"])
+    assert resolved.mode is ToolMode.BINARY
+    assert resolved.version == "8.30.1" and resolved.note == ""
+
+
+def test_runner_base_unsupported_version_falls_back_to_docker() -> None:
+    resolved = resolver_with("7.6.0", docker=True).resolve(TOOLS["gitleaks"])
+    assert resolved.mode is ToolMode.DOCKER
+    assert "found gitleaks 7.6.0 at /bin/gitleaks, but FlawX supports >=8.19, <9" in resolved.note
+
+
+def test_runner_base_unsupported_version_without_docker_is_missing() -> None:
+    resolved = resolver_with("3.0.0", docker=False).resolve(TOOLS["opengrep"])
+    assert resolved.mode is ToolMode.MISSING
+    assert "opengrep 3.0.0" in resolved.note and ">=2.0, <3" in resolved.note
+    assert "install:" in resolved.note
+
+
+def test_runner_base_unknown_version_still_used() -> None:
+    resolved = resolver_with(None, docker=False).resolve(TOOLS["trivy"])
+    assert resolved.mode is ToolMode.BINARY
+    assert resolved.version is None and resolved.note == "version unknown"
+
+
+def test_runner_base_tools_without_version_check() -> None:
+    resolved = resolver_with("0.0.1", docker=False).resolve(TOOLS["sqlmap"])
+    assert resolved.mode is ToolMode.BINARY and resolved.note == ""
+
+
+def test_runner_base_probe_version_runs_binary_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if os.name == "nt":
+        exe = tmp_path / "tool.bat"
+        exe.write_text("@echo off\r\necho Version: 1.2.3\r\n", encoding="utf-8")
+    else:
+        exe = tmp_path / "tool"
+        exe.write_text("#!/bin/sh\necho 'Version: 1.2.3'\n", encoding="utf-8")
+        exe.chmod(0o755)
+    calls: list[list[str]] = []
+    real = base_module.run_command
+
+    def counting(argv: list[str], **kw: object) -> object:
+        calls.append(list(argv))
+        return real(argv, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(base_module, "run_command", counting)
+    monkeypatch.setattr(base_module, "_VERSION_CACHE", {})
+    assert base_module.probe_version(str(exe), ("--version",)) == "1.2.3"
+    assert base_module.probe_version(str(exe), ("--version",)) == "1.2.3"
+    assert len(calls) == 1
+
+
+# ---------------------------------------------------------------- FX-007
+
+
+def _alive(pid: int) -> bool:
+    if os.name == "nt":
+        tasklist = shutil.which("tasklist")
+        assert tasklist is not None
+        out = base_module.run_command([tasklist, "/FI", f"PID eq {pid}", "/NH"], timeout=30)
+        return str(pid) in out.stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def test_runner_base_timeout_kills_process_tree(tmp_path: Path) -> None:
+    pid_file = tmp_path / "grandchild.pid"
+    parent = (
+        "import subprocess, sys, time\n"
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+        f"open({str(pid_file)!r}, 'w').write(str(child.pid))\n"
+        "time.sleep(120)\n"
+    )
+    started = time.monotonic()
+    result = base_module.run_command([sys.executable, "-c", parent], timeout=3)
+    assert result.timed_out
+    assert time.monotonic() - started < 20  # doesn't hang on the grandchild's open pipes
+    grandchild = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 10
+    while _alive(grandchild) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    assert not _alive(grandchild)
+
+
+def test_runner_base_docker_env_goes_through_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, object] = {}
+
+    def capture(argv: list[str], **kw: object) -> base_module.ProcessResult:
+        seen["argv"] = list(argv)
+        env_file = Path(argv[argv.index("--env-file") + 1])
+        seen["content"] = env_file.read_text(encoding="utf-8")
+        return base_module.ProcessResult(argv, 0, "", "", 0.0)
+
+    monkeypatch.setattr(base_module, "run_command", capture)
+    base_module.run_docker("docker", "img:1", ["scan"], timeout=5, env={"TOKEN": "s3cr3t-value"})
+    argv = seen["argv"]
+    assert isinstance(argv, list)
+    assert "-e" not in argv
+    assert not any("s3cr3t-value" in a for a in argv)  # never on the command line
+    assert seen["content"] == "TOKEN=s3cr3t-value\n"
+    env_file = Path(argv[argv.index("--env-file") + 1])
+    assert not env_file.exists()  # deleted after the run
+
+
+def test_runner_base_docker_env_rejects_newlines(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(base_module, "run_command", lambda *a, **k: pytest.fail("must not run"))
+    result = base_module.run_docker("docker", "img", [], timeout=5, env={"A": "x\nB=evil"})
+    assert result.error is not None and "invalid env" in result.error
+
+
+def test_runner_base_docker_without_env_has_no_env_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[list[str]] = []
+    monkeypatch.setattr(
+        base_module,
+        "run_command",
+        lambda argv, **kw: (
+            seen.append(list(argv)) or base_module.ProcessResult(argv, 0, "", "", 0.0)
+        ),
+    )
+    base_module.run_docker("docker", "img", ["x"], timeout=5)
+    assert "--env-file" not in seen[0]

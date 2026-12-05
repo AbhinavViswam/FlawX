@@ -654,3 +654,227 @@ use the Edit/Write tools for regexes.
 FX-SEC-003, FX-NX-003, which the demo already expects), FX-022 (more Opengrep rules), FX-025
 (quick profile = high-confidence rules), FX-026 (history scan for subfolders) and FX-023 (SARIF
 schema validation, which needs the human to download the schema + jsonschema).
+
+## 2026-12-04 · Claude (Opus 5.5) · Task(s): FX-021
+**Done:**
+- `checks/code/project_hygiene.py`: unit `project-hygiene` (all profiles, no external tool).
+  - FX-DEP-004: package.json with deps but no lockfile; a parent lockfile counts only for a
+    workspace root.
+  - FX-DEP-005: `hasInstallScript` packages from package-lock v2/v3 (standard/deep only).
+  - FX-SEC-003: `.env*` files (templates excluded) that are committed or not ignored. It uses
+    `git ls-files --error-unmatch` / `git check-ignore` through `run_command` when git is
+    available, and a simple root `.gitignore` match otherwise.
+  - FX-NX-003: `NEXT_PUBLIC_*` with a secret-looking name (publishable/anon/public/site keys and
+    `_ID` allowed) or a known secret value prefix; the evidence is masked; fingerprint key =
+    name + sha256.
+- Registered in `orchestrator.default_units()`; `sources=["project-hygiene"]` equals the unit
+  id, so baseline "fixed" logic works.
+- Tests: `tests/unit/test_project_hygiene.py` (16, including a real `git init` test that's skipped
+  without git, and a demo check). The orchestrator test now expects 5 units. The **integration
+  acceptance test now also covers native code entries** (snippet checked) and asserts the Stripe
+  secret is masked. CHECKS: FX-DEP-004/005, FX-SEC-003, FX-NX-003 are done.
+**In progress / unfinished:** none.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ (490 passed, 6 skipped) · integration
+with all 3 tools ✅ (6 passed). The demo now finds all code-mode expected entries (4 new native
+findings: web/package.json lockfile, .env and web/.env.production committed, NEXT_PUBLIC_STRIPE_SECRET_KEY).
+**New deps / pinned tool versions:** none.
+**Gotchas:** In this repo `demo/vulnerable-express/.env` is committed on purpose, so FX-SEC-003
+fires for it (expected). Only NEXT_PUBLIC_ is checked; VITE_/REACT_APP_ could be a later rule.
+**Next:** FX-025 (quick profile = high-confidence Opengrep rules), FX-022 (more rules) or FX-026
+(subfolder history scan). M3 (URL scanning) needs ZAP/Nuclei downloads by the human.
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-025
+**Done:** Profile-based Opengrep rule selection (**ADR-015**: by catalogue profile, not by
+confidence, because confidence would drop SQLi/command injection/XSS from quick scans).
+- All 11 rules are tagged `flawx-profile: Q`, and the catalogue test enforces that it matches
+  CHECKS.md.
+- `runners/opengrep.py`: `rule_profile`, `select_rule_files`, `PROFILE_RULE_LEVELS`;
+  `build_argv` accepts a folder or a list of rule files; `run(profile=...)` notes "N of M rules
+  (<profile> profile)" when filtering. The orchestrator passes `ctx.profile`.
+- Tests: profile selection (including missing/broken tags → S), multi-config argv, the quick note.
+  AGENTS.md rule-metadata convention updated.
+**In progress / unfinished:** none. Today all rules are Q, so behaviour is unchanged until FX-022
+adds S rules.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest ✅ · integration (incl. `opengrep test`) ✅.
+**New deps / pinned tool versions:** none (PyYAML was already a dependency).
+**Next:** FX-022 (second batch of rules, S profile), then FX-026 / FX-024 / FX-006 / FX-007.
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-026
+**Done:** `runners/gitleaks.py` history scans now work for **subfolders** of a repository and
+via **Docker**:
+- `find_repo(target)` walks up to the `.git` → (root, relative path). `gitleaks git .` runs from
+  the root with `--log-opts "-- <rel>"`, and `rebase_history_paths` keeps only records under
+  `<rel>/` and strips the prefix *before* parsing, so fingerprints match target-relative paths.
+- Docker mounts the repo root read-only and passes `DOCKER_GIT_SAFE_ENV` (`GIT_CONFIG_COUNT=1`,
+  `safe.directory=*`) so git trusts the mounted repo. The project `.gitleaks.toml` is referenced
+  at `/src/<rel>/.gitleaks.toml`.
+- Not in a repo → skipped "not in a git repository". A relative path containing whitespace →
+  skipped (gitleaks splits `--log-opts` on spaces).
+- Tests: subfolder rebasing, find_repo/log-opts, rebase filtering (prefix-boundary safe), Docker
+  argv/mount/env (fake `run_docker`); the orchestrator and integration expectations were updated
+  (the demo's gitleaks-history now **ran**).
+**Checks:** ruff ✅ · mypy ✅ · unit tests ✅. Real run: history of `demo/vulnerable-express` in
+the FlawX repo → 3 findings (keys/server.key, src/config.js, .env), the demo's allowlist was
+respected, and secrets were masked. Docker history is unit-tested only (the image wasn't pulled).
+**Next:** finish FX-022 (rule batch, done in parallel by 4 sub-agents), then FX-024 / FX-006 /
+FX-007.
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-024
+**Done:** `pyproject.toml` `[tool.hatch.build.targets.wheel.force-include]` ships
+`rules/opengrep` as `flawx/rules/opengrep`. `runners/opengrep.default_rules_dir()` order:
+`$FLAWX_OPENGREP_RULES` → the packaged `flawx/rules/opengrep` (wheel) → the source tree
+`rules/opengrep` (editable/dev). Tests: lookup order (monkeypatched paths) and the pyproject
+force-include entry.
+**In progress / unfinished:** A real wheel build wasn't run, because `hatchling` isn't installed
+in the venv (installing is the human's job). To verify: `pip install build` then
+`python -m build --wheel` and check that the wheel contains `flawx/rules/opengrep/javascript/*.yml`.
+**Checks:** ruff ✅ · mypy ✅ · unit tests ✅.
+**Next:** finish FX-022 integration (sub-agents), then FX-006 / FX-007.
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-006
+**Done:** Tool version checks in `runners/base.py`:
+- `ToolSpec.version_args/min_version/max_version` (+ `version_range`); ranges for opengrep
+  (>=2.0,<3), gitleaks (>=8.19,<9, because `gitleaks dir` needs 8.19) and trivy (>=0.70,<1;
+  flags verified on 0.77).
+- `parse_version` (first non-empty line: `2.1.0`, `v1.2`, `Version: 0.77.0`; anything else →
+  None) and `probe_version` (cached by path + mtime).
+- `ToolResolver(version_probe=...)`: out-of-range binaries are rejected → Docker (note explains)
+  or MISSING with "found X, but FlawX supports …"; an unknown version is still used, with the note
+  "version unknown". `ResolvedTool.version` was added.
+- `flawx doctor` shows Version + Supported columns.
+- Tests: 20 in `test_runner_base.py` (parsing, ranges, resolver outcomes, probe caching with a
+  real fake binary).
+**Checks:** ruff ✅ · mypy ✅ · tests ✅. `flawx doctor` live: opengrep 2.1.0, trivy 0.77.0,
+gitleaks 8.30.1 are all in range.
+**Gotchas:** Test fakes that print JSON give version None → still used (by design), so the
+existing runner tests are unaffected.
+**Next:** FX-007, then finish FX-022.
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-007
+**Done:** `runners/base.py`:
+- `run_command` starts tools in their own process group (`CREATE_NEW_PROCESS_GROUP` on Windows,
+  `start_new_session` on POSIX). On timeout, `kill_process_tree` runs `taskkill /F /T /PID` or
+  `killpg(SIGKILL)`, falling back to `proc.kill()`. This fixes hangs where grandchildren kept
+  the output pipes open.
+- `run_docker(env=...)` writes values to a private temp `--env-file` (chmod 600, deleted after
+  the run) instead of `-e KEY=value`, so secrets never appear in process listings. Entries with
+  newlines or `=` in the key are refused. `docker_argv(env_file=...)` was added.
+- Tests: a real grandchild-process tree killed on timeout (checked with tasklist / kill 0), env
+  values never in argv and the env file deleted, newline injection refused, no env-file without
+  env.
+**Checks:** ruff ✅ · mypy ✅ · tests ✅.
+**Next:** finish FX-022 (two of four rule agents are done).
+
+## 2026-12-05 · Claude (Opus 5.5) + 4 sub-agents · Task(s): FX-022
+**Done:** 29 new S-profile Opengrep rules (the pack is now **40 rules**), each with an annotated
+test file; `opengrep test` gives 40/40.
+- Injection: FX-JS-002 NoSQL, 005 path traversal, 006 SSRF, 007 open redirect, 008 SSTI,
+  009 unsafe deserialization, 010 ReDoS, 011 XXE. Mostly taint rules with req/request/ctx sources
+  and sanitizers.
+- XSS/web: FX-JS-012 prototype pollution, 022 reflected XSS, 023 `javascript:` URLs, 024
+  postMessage without origin check, 041 no helmet (LOW), 042 x-powered-by (LOW), 043 error details
+  to client.
+- Auth/crypto: FX-JS-031 jwt.verify without algorithms, 033 weak password hashing, 034
+  Math.random tokens, 035 non-constant-time compare, 037 express-session insecure cookie, 047
+  weak crypto, 048 sensitive data logged.
+- Express/Next: FX-JS-044 mass assignment, 045 upload without limits, 049 missing CSRF (LOW),
+  FX-NX-001 server action without auth, 002 route handler without auth (LOW), 004 full DB object
+  in props (LOW; only the getServerSideProps half), 005 images wildcard host.
+- **Skipped FX-NX-007** (middleware matcher): the obvious pattern is the matcher Next.js/Clerk
+  recommend and is usually intentional; FX-NX-002 covers unprotected API handlers. Marked in
+  CHECKS.md.
+- **Parser safety net** (`parsers/opengrep.py: mask_sensitive_assignments`): in every non-secrets
+  finding, string values assigned to secret-like keys (secret/password/token/apiKey/…) are masked,
+  and the fingerprint uses masked text + digest. This was found because FX-JS-037 reported the
+  whole `session({ secret: "..." })` line. Tests were added.
+- Demo: 3 new genuine findings added to expected-findings.json (FX-JS-037/041/042 on server.js).
+  CHECKS.md: 29 checks are done.
+**In progress / unfinished:** none. Agent notes worth keeping:
+- Opengrep `metavariable-regex` is anchored at the start (use a leading `.*`); YAML anchors aren't
+  supported; a `\` inside a character class in metavariable-regex silently fails.
+- FX-JS-037 and FX-JS-032 both report `secret: "keyboard cat"`-style literals (different
+  categories, so dedupe keeps both). FX-JS-033/047 can both fire on a two-statement md5(password).
+- FX-JS-007 and FX-JS-045 use category `other` (there's no redirect/upload category).
+- FX-JS-041/042/049 work per file: they may fire when helmet/CSRF is configured in another module
+  (LOW confidence).
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (646 passed, 6 skipped) · integration ✅ (6 passed,
+incl. the exact demo match and no secrets in results).
+**Next:** M1/M2 are complete except FX-023 (SARIF schema validation, which needs the human to
+download the schema + `jsonschema`). The next milestone is M3 (URL scanning: native passive web
+checks first, which need no download, then Nuclei/ZAP, which do).
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-040
+**Done (M3 starts):**
+- `checks/web/base.py`: `WebClient` (budget-limited, same-host redirects, body cap, auth from
+  config, FlawX user agent), `Page`, `WebContext`, the `WEB_CHECKS` registry + `@register`,
+  `url_finding` helper, and `run(target, config)` = the `web-passive` unit (fails cleanly on
+  unresolvable hosts, non-http schemes and connection errors).
+- `checks/web/headers.py`: FX-WEB-001 (missing/weak CSP via `parse_csp`/`csp_problems`:
+  unsafe-inline without nonce/hash, unsafe-eval, wide sources unless strict-dynamic, object-src,
+  base-uri; Report-Only isn't protection), FX-WEB-002 (HSTS on HTTPS, < 180 days), FX-WEB-003
+  (clickjacking, HTML only), FX-WEB-004 (nosniff / Referrer-Policy / Permissions-Policy),
+  FX-WEB-012 (Server with a version, X-Powered-By, ASP.NET, X-Generator).
+- Orchestrator unit `web-passive` (TargetKind.URL); the orchestrator + integration unit sets are
+  updated.
+- `tests/unit/test_web_headers.py`: 20 tests (respx; good site, bare Express, HSTS, report-only,
+  XFO/JSON, CSP quality table, same-host redirect only, auth/user-agent, budget + body cap, errors).
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (666 passed, 6 skipped). Live: a real local HTTP server
+(redirect / → /app, weak CSP, X-Powered-By) → 4 correct findings in 2 requests.
+**Gotchas:** The demo Express app can't be started by agents yet (`node_modules` needs the
+human's `npm install`). FX-039 (the `--url` end-to-end integration test) will need that.
+**Next:** FX-041 (cookies), FX-043 (CORS), FX-044 (exposed files/source maps/dir listing/errors/
+methods): each adds one module registered in `_load_checks()`. No downloads needed.
+
+## 2026-12-05 · Claude (Opus 5.5) + 4 sub-agents · Task(s): FX-041, FX-042, FX-043, FX-044, FX-045, FX-048, FX-049
+**Done:** All passive URL checks except the Nuclei/ZAP adapters, in `src/flawx/checks/web/`:
+- `cookies.py` (FX-WEB-005; one finding per cookie, values masked, session-like name heuristic;
+  Secure on HTTP only for session cookies with low confidence).
+- `cors.py` (FX-WEB-008; ≤3 GETs with probe Origins: any, `null`, prefix trick; high with
+  credentials).
+- `exposed_files.py` (FX-WEB-009 18 paths with content validation + a soft-404 baseline; `.env` /
+  `.git/config` show names only; FX-WEB-010 source maps (≤8 scripts); 011 dir listing; 013 verbose
+  errors; 014 methods via one OPTIONS; never sends TRACE/PUT/DELETE).
+- `tls.py` (FX-WEB-006 HTTP→HTTPS; FX-WEB-007 cert expiry/self-signed/mismatch for public hosts,
+  TLS 1.0/1.1 for all; stdlib ssl, injectable `HANDSHAKE`).
+- `dns_email.py` (FX-WEB-021 SPF/DMARC, 022 CAA, 024 security.txt; S only; dnspython, injectable
+  `LOOKUP`; timeouts never become false "missing").
+- `client_bundle.py` (FX-SEC-004 credential formats in served JS (critical), FX-WEB-019 internal
+  URLs/__NEXT_DATA__, 018 outdated libs (conservative CVE table), 017 SRI, 020 mixed content).
+- `api_exposure.py` (FX-WEB-015 GraphQL introspection via GET only; 016 Swagger/OpenAPI with
+  soft-404 protection).
+- `base.py`: all modules wired in `_load_checks()`; `run(..., checks=...)` +
+  `module_checks(module)` so tests pick their checks (this fixed the global-registry leak between
+  test files); per-check `OSError` is now caught too.
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (799 passed, 6 skipped) · integration ✅ (6). Live: the
+`web-passive` unit against a local server serving demo/public with a reflecting-CORS and insecure
+cookie → 22 checks, 44 requests, 8 correct findings, no cookie value leaked.
+**Notes:**
+- FX-WEB-005 severity is medium for session-like cookies, low for others (catalogue says
+  medium).
+- FX-WEB-024 uses CWE-1059 (a loose fit); FX-WEB-015 GET-only means a clean result doesn't prove
+  introspection is off (documented in the module).
+- Not done: a dangling-CNAME check (that's FX-WEB-023, the Nuclei task) and legacy
+  `/security.txt`.
+**Next:**
+- FX-039 (`flawx scan --url` end-to-end against the running demo app) needs the human to run
+  `npm install` in demo/vulnerable-express.
+- FX-046/FX-047 (Nuclei/ZAP) need tool downloads by the human.
+- FX-023 (SARIF schema) needs the schema + jsonschema.
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-023
+**Done:**
+- The human **explicitly asked the agent to do this install/download** (an exception to AGENTS.md
+  rule 10, for this item only): `jsonschema` 4.26.0 (MIT) installed in `.venv` and added to the dev
+  extras in pyproject.toml.
+- The official OASIS SARIF 2.1.0 schema was downloaded from json.schemastore.org into
+  `tests/fixtures/sarif/sarif-2.1.0.json` (draft-07; sha256 `c96eb2d3…0f785`), and recorded in
+  THIRD_PARTY_NOTICES.md ("Test fixtures (not shipped)").
+- `tests/unit/test_report_json_sarif.py`: 4 schema tests (the full fixture scan with every
+  location kind/status, with source_root, an empty scan, and a negative test proving the validator
+  catches errors). They're skipped cleanly if jsonschema is missing.
+- `tests/integration/test_scan_demo.py`: the real `flawx scan demo` SARIF must validate. This
+  completes the **M1 acceptance criterion** ("the SARIF validates against the 2.1.0 schema").
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ · integration ✅. FlawX's SARIF was already valid; no
+report changes needed.
+**Next:** waiting on the human for: `npm ci` in the demo (FX-039), Nuclei (FX-046), and ZAP via
+Docker (FX-047; Docker Desktop must be running).

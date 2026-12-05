@@ -15,15 +15,19 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from flawx.models import CoverageStatus, Finding
@@ -45,6 +49,18 @@ class ToolSpec:
     docker_image: str | None
     install_hint: str
     image_tag: str | None = None  # pinned by the adapter task; None = not pinned yet
+    version_args: tuple[str, ...] = ()  # e.g. ("--version",); empty = no version check
+    min_version: str | None = None  # inclusive
+    max_version: str | None = None  # exclusive (usually the next major version)
+
+    @property
+    def version_range(self) -> str:
+        parts = []
+        if self.min_version:
+            parts.append(f">={self.min_version}")
+        if self.max_version:
+            parts.append(f"<{self.max_version}")
+        return ", ".join(parts) or "any"
 
     @property
     def image_ref(self) -> str | None:
@@ -61,18 +77,27 @@ TOOLS: dict[str, ToolSpec] = {
             binaries=("opengrep",),
             docker_image=None,  # no official image (checked in FX-012): binary only
             install_hint="https://github.com/opengrep/opengrep#installation",
+            version_args=("--version",),
+            min_version="2.0",
+            max_version="3",
         ),
         ToolSpec(
             name="trivy",
             binaries=("trivy",),
             docker_image="aquasec/trivy",
             install_hint="https://github.com/aquasecurity/trivy#get-trivy",
+            version_args=("--version",),
+            min_version="0.70",
+            max_version="1",
         ),
         ToolSpec(
             name="gitleaks",
             binaries=("gitleaks",),
             docker_image="zricethezav/gitleaks",
             install_hint="https://github.com/gitleaks/gitleaks#installing",
+            version_args=("version",),
+            min_version="8.19",
+            max_version="9",
         ),
         ToolSpec(
             name="osv",
@@ -115,28 +140,101 @@ class ResolvedTool:
     executable: str | None = None  # tool binary (BINARY) or docker binary (DOCKER)
     image: str | None = None
     note: str = ""
+    version: str | None = None  # detected binary version (FX-006)
+
+
+_VERSION_LINE = re.compile(r"^(?:version:?\s*)?v?(\d+\.\d+(?:\.\d+)?)\b", re.I)
+_VERSION_CACHE: dict[tuple[str, float], str | None] = {}
+VERSION_TIMEOUT_S = 20.0
+
+VersionProbe = Callable[[str, tuple[str, ...]], str | None]
+
+
+def parse_version(output: str) -> str | None:
+    """The version from a tool's version output: the first non-empty line, like `2.1.0`,
+    `v8.30.1` or `Version: 0.77.0`. Anything else (e.g. JSON) gives None."""
+    for line in output.splitlines():
+        if line.strip():
+            match = _VERSION_LINE.match(line.strip())
+            return match.group(1) if match else None
+    return None
+
+
+def version_tuple(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def version_in_range(version: str, spec: ToolSpec) -> bool:
+    value = version_tuple(version)
+    if spec.min_version and value < version_tuple(spec.min_version):
+        return False
+    return not (spec.max_version and value >= version_tuple(spec.max_version))
+
+
+def probe_version(executable: str, args: tuple[str, ...]) -> str | None:
+    """Run `<executable> <args>` once per binary (cached by path + mtime) and parse it."""
+    try:
+        key = (executable, Path(executable).stat().st_mtime)
+    except OSError:
+        key = (executable, 0.0)
+    if key not in _VERSION_CACHE:
+        result = run_command([executable, *args], timeout=VERSION_TIMEOUT_S)
+        _VERSION_CACHE[key] = parse_version(result.stdout) or parse_version(result.stderr)
+    return _VERSION_CACHE[key]
 
 
 class ToolResolver:
-    """Decides how a tool will run. `which` is injectable so tests never depend on the host."""
+    """Decides how a tool will run. `which` is injectable so tests never depend on the host.
 
-    def __init__(self, which: WhichFn = shutil.which, use_docker: bool = True) -> None:
+    A binary on PATH is used only if its version is in the tool's supported range (FX-006);
+    otherwise the pinned Docker image is used, or the tool is skipped with the reason.
+    """
+
+    def __init__(
+        self,
+        which: WhichFn = shutil.which,
+        use_docker: bool = True,
+        version_probe: VersionProbe | None = probe_version,
+    ) -> None:
         self._which = which
         self._use_docker = use_docker
+        self._probe = version_probe
 
     def docker_path(self) -> str | None:
         return self._which("docker") if self._use_docker else None
 
     def resolve(self, spec: ToolSpec) -> ResolvedTool:
+        rejected: list[str] = []
         for binary in spec.binaries:
             path = self._which(binary)
-            if path:
-                return ResolvedTool(spec, ToolMode.BINARY, executable=path)
+            if not path:
+                continue
+            version = None
+            if spec.version_args and self._probe is not None:
+                version = self._probe(path, spec.version_args)
+                if version is not None and not version_in_range(version, spec):
+                    rejected.append(f"{binary} {version} at {path}")
+                    continue
+            note = "" if version or not spec.version_args else "version unknown"
+            return ResolvedTool(spec, ToolMode.BINARY, executable=path, version=version, note=note)
+        unsupported = (
+            f"found {', '.join(rejected)}, but FlawX supports {spec.version_range}; "
+            if rejected
+            else ""
+        )
         docker = self.docker_path()
         if spec.image_ref and docker:
-            note = "" if spec.image_tag else "image tag not pinned yet"
+            note = unsupported + ("" if spec.image_tag else "image tag not pinned yet")
             return ResolvedTool(
-                spec, ToolMode.DOCKER, executable=docker, image=spec.image_ref, note=note
+                spec,
+                ToolMode.DOCKER,
+                executable=docker,
+                image=spec.image_ref,
+                note=note.strip("; "),
+            )
+        if rejected:
+            return ResolvedTool(
+                spec, ToolMode.MISSING, note=f"{unsupported}install: {spec.install_hint}"
             )
         reason = "not on PATH"
         if spec.image_ref and not docker:
@@ -190,8 +288,12 @@ def docker_argv(
     env: Mapping[str, str] | None = None,
     network: bool = False,
     platform: str = sys.platform,
+    env_file: Path | None = None,
 ) -> list[str]:
-    """Build a `docker run` argument list. Target directories are mounted read-only by default."""
+    """Build a `docker run` argument list. Target directories are mounted read-only by default.
+
+    Prefer `env_file` for anything sensitive: `-e KEY=value` shows up in process listings.
+    """
     argv = [docker, "run", "--rm"]
     if name:
         argv += ["--name", name]
@@ -204,6 +306,8 @@ def docker_argv(
         argv += ["-w", workdir]
     for key, value in (env or {}).items():
         argv += ["-e", f"{key}={value}"]
+    if env_file is not None:
+        argv += ["--env-file", str(env_file)]
     argv.append(image)
     argv += list(args)
     return argv
@@ -222,6 +326,36 @@ class ProcessResult:
     @property
     def ok(self) -> bool:
         return self.returncode == 0 and not self.timed_out and self.error is None
+
+
+def _new_process_group() -> dict[str, Any]:
+    """Start the tool in its own process group, so a timeout can kill everything it started."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+def kill_process_tree(proc: subprocess.Popen[str]) -> None:
+    """Kill `proc` and all its children (FX-007). Falls back to killing just `proc`."""
+    try:
+        if sys.platform == "win32":
+            taskkill = shutil.which("taskkill") or str(
+                Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "taskkill.exe"
+            )
+            subprocess.run(
+                [taskkill, "/F", "/T", "/PID", str(proc.pid)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        logger.debug("process tree kill failed; killing the direct child", exc_info=True)
+    if proc.poll() is None:
+        proc.kill()
 
 
 def run_command(
@@ -248,6 +382,7 @@ def run_command(
             text=True,
             encoding="utf-8",
             errors="replace",
+            **_new_process_group(),
         )
     except OSError as exc:
         return ProcessResult(args, None, "", "", time.monotonic() - started, error=str(exc))
@@ -255,7 +390,7 @@ def run_command(
     try:
         stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        proc.kill()
+        kill_process_tree(proc)
         try:
             stdout, stderr = proc.communicate(timeout=5)
         except subprocess.TimeoutExpired:
@@ -283,16 +418,41 @@ def run_docker(
     env: Mapping[str, str] | None = None,
     network: bool = False,
 ) -> ProcessResult:
-    """`docker run` with a named container that is force-removed if the timeout hits."""
+    """`docker run` with a named container that is force-removed if the timeout hits.
+
+    Environment values go through a private temporary `--env-file` (deleted afterwards), never
+    `-e KEY=value`, so they don't appear in process listings (FX-007).
+    """
     name = new_container_name()
-    argv = docker_argv(
-        docker, image, args, mounts=mounts, workdir=workdir, name=name, env=env, network=network
-    )
 
     def cleanup() -> None:
         run_command([docker, "rm", "-f", name], timeout=30)
 
-    return run_command(argv, timeout=timeout, on_timeout=cleanup)
+    if not env:
+        argv = docker_argv(
+            docker, image, args, mounts=mounts, workdir=workdir, name=name, network=network
+        )
+        return run_command(argv, timeout=timeout, on_timeout=cleanup)
+
+    bad = [k for k, v in env.items() if any(c in v or c in k for c in "\r\n") or "=" in k]
+    if bad:
+        return ProcessResult([docker], None, "", "", 0.0, error=f"invalid env entries: {bad}")
+    with tempfile.TemporaryDirectory(prefix="flawx-env-") as tmp:
+        env_file = Path(tmp) / "docker.env"
+        lines = "".join(f"{k}={v}\n" for k, v in env.items())
+        env_file.write_text(lines, encoding="utf-8", newline="\n")
+        env_file.chmod(0o600)
+        argv = docker_argv(
+            docker,
+            image,
+            args,
+            mounts=mounts,
+            workdir=workdir,
+            name=name,
+            network=network,
+            env_file=env_file,
+        )
+        return run_command(argv, timeout=timeout, on_timeout=cleanup)
 
 
 @dataclass

@@ -195,3 +195,45 @@ def test_sarif_empty_scan(scan: Scan) -> None:
     run = sarif_run(empty)
     assert run["results"] == []
     assert run["tool"]["driver"]["rules"] == []
+
+
+# ---------------------------------------------------------------- schema validation (FX-023)
+
+SARIF_SCHEMA = Path(__file__).resolve().parents[1] / "fixtures" / "sarif" / "sarif-2.1.0.json"
+
+
+def sarif_validator() -> Any:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads(SARIF_SCHEMA.read_text(encoding="utf-8"))
+    jsonschema.Draft7Validator.check_schema(schema)
+    return jsonschema.Draft7Validator(schema)
+
+
+def schema_errors(document: dict[str, Any]) -> list[str]:
+    validator = sarif_validator()
+    return [
+        f"{'/'.join(str(p) for p in error.absolute_path)}: {error.message}"
+        for error in validator.iter_errors(document)
+    ]
+
+
+def test_sarif_validates_against_official_schema(scan: Scan) -> None:
+    assert schema_errors(scan_to_sarif(scan)) == []
+
+
+def test_sarif_with_source_root_validates(scan: Scan, tmp_path: Path) -> None:
+    assert schema_errors(scan_to_sarif(scan, source_root=tmp_path)) == []
+
+
+def test_sarif_empty_scan_validates(scan: Scan) -> None:
+    empty = scan.model_copy(update={"findings": [], "coverage": []})
+    assert schema_errors(scan_to_sarif(empty)) == []
+
+
+def test_sarif_schema_catches_a_broken_document(scan: Scan) -> None:
+    document = scan_to_sarif(scan)
+    document["runs"][0]["results"][0]["level"] = "catastrophic"  # not a SARIF level
+    del document["version"]
+    errors = schema_errors(document)
+    assert any("level" in e for e in errors)
+    assert any("version" in e for e in errors)

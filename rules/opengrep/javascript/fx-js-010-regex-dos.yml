@@ -1,0 +1,58 @@
+rules:
+  - id: fx-js-010-regex-dos
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A regular expression is built from request data. An attacker can send a pattern with
+      catastrophic backtracking (e.g. `(a+)+$`) that blocks the Node.js event loop and makes the
+      whole server unresponsive (ReDoS).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.body
+          - pattern: req.query
+          - pattern: req.params
+          - pattern: request.body
+          - pattern: request.query
+          - pattern: request.params
+          - pattern: ctx.request.body
+          - pattern: ctx.query
+          - pattern: ctx.params
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?!.*unescape).*escape
+      - patterns:
+          - pattern: $O.$F(...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: (?i)^(?!.*unescape).*escape
+      # Manual escaping, e.g. s.replace(REGEX_SPECIAL_CHARS, "\$&")
+      - patterns:
+          - pattern: $S.replace($RE, $REPL)
+          - metavariable-regex:
+              metavariable: $REPL
+              regex: .*\$&
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new RegExp($PATTERN, ...)
+              - pattern: RegExp($PATTERN, ...)
+          - focus-metavariable: $PATTERN
+    metadata:
+      flawx-check-id: FX-JS-010
+      flawx-profile: S
+      flawx-category: injection
+      flawx-severity: medium
+      cwe: ["CWE-1333: Inefficient Regular Expression Complexity"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Do not build regular expressions from user input. To search for user text, escape it first
+        (e.g. `escape-string-regexp` or `_.escapeRegExp`) or use `String.prototype.includes`. If
+        users really need patterns, limit their length and use a linear-time engine such as `re2`.
+      references:
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+        - https://cwe.mitre.org/data/definitions/1333.html

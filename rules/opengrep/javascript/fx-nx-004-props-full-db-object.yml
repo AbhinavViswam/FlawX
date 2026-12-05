@@ -1,0 +1,77 @@
+rules:
+  - id: fx-nx-004-props-full-db-object
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A whole database record (fetched without a `select` / field projection) is returned as page
+      props. Next.js serialises props into the HTML sent to the browser, so every column (e.g.
+      password hashes, emails, tokens, internal flags) becomes readable by the visitor.
+    patterns:
+      - pattern-either:
+          - pattern-inside: 'export async function $GSP(...) { ... }'
+          - pattern-inside: 'export const $GSP = async (...) => { ... }'
+          - pattern-inside: 'export const $GSP: $T = async (...) => { ... }'
+      - metavariable-regex:
+          metavariable: $GSP
+          regex: ^(getServerSideProps|getStaticProps)$
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $X = await $PRISMA.$TABLE.$Q(...);
+                      ...
+                  - pattern-inside: |
+                      $X = await $PRISMA.$TABLE.$Q(...).$THEN(...);
+                      ...
+              - pattern-not-inside: |
+                  $X = await $PRISMA.$TABLE.$Q({..., select: $S, ...});
+                  ...
+              - pattern-not-inside: |
+                  $X = await $PRISMA.$TABLE.$Q({..., omit: $S, ...});
+                  ...
+              - metavariable-regex:
+                  metavariable: $PRISMA
+                  regex: ^(prisma|db|client)$
+              - metavariable-regex:
+                  metavariable: $Q
+                  regex: ^(findUnique|findUniqueOrThrow|findFirst|findFirstOrThrow|findMany)$
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $X = await $MODEL.$Q($ARG);
+                      ...
+                  - pattern-inside: |
+                      $X = await $MODEL.$Q($ARG).lean();
+                      ...
+                  - pattern-inside: |
+                      $X = await $MODEL.$Q($ARG).exec();
+                      ...
+                  - pattern-inside: |
+                      $X = await $MODEL.$Q($ARG).lean().exec();
+                      ...
+              - metavariable-regex:
+                  metavariable: $MODEL
+                  regex: ^[A-Z]\w*$
+              - metavariable-regex:
+                  metavariable: $Q
+                  regex: ^(findById|findOne|find)$
+      - pattern-either:
+          - pattern: 'return {..., props: {..., $K: $X, ...}, ...};'
+          - pattern: 'return {..., props: {..., $K: JSON.parse(JSON.stringify($X)), ...}, ...};'
+    metadata:
+      flawx-check-id: FX-NX-004
+      flawx-profile: S
+      flawx-category: info-disclosure
+      flawx-severity: medium
+      cwe: ["CWE-213: Exposure of Sensitive Information Due to Incompatible Policies"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: LOW
+      remediation: >-
+        Fetch or return only the fields the page needs, e.g.
+        `prisma.user.findUnique({ where: { id }, select: { id: true, name: true } })` or
+        `User.findById(id).select("name avatar")`, or map the record to a small DTO before putting
+        it into `props`. Never send password hashes, tokens or internal fields to the client.
+      references:
+        - https://nextjs.org/docs/pages/building-your-application/data-fetching/get-server-side-props
+        - https://www.prisma.io/docs/orm/prisma-client/queries/select-fields
+        - https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html

@@ -1,0 +1,44 @@
+rules:
+  - id: fx-js-048-sensitive-data-logged
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      A password, token, secret, API key, cookie or Authorization header is written to the logs.
+      Logs are widely readable and kept for a long time, so this leaks credentials.
+    patterns:
+      - pattern-either:
+          - pattern: console.$METHOD(...)
+          - patterns:
+              - pattern: $LOGGER.$METHOD(...)
+              - metavariable-regex:
+                  metavariable: $LOGGER
+                  regex: (?i)^(this\.)?(logger|log|winston|pino|bunyan|signale|req\.log|request\.log|fastify\.log|app\.log)$
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(log|info|warn|error|debug|trace|fatal|verbose|silly)$
+      # In template literals $VALUE binds to the whole `${...}` part; the regex allows for that.
+      - pattern: $F(..., <... $VALUE ...>, ...)
+      - pattern-not: $F(..., <... $VALUE.length ...>, ...)
+      - pattern-not: $F(..., <... !$VALUE ...>, ...)
+      - pattern-not: $F(..., <... typeof $VALUE ...>, ...)
+      - pattern-not: $F(..., <... Boolean($VALUE) ...>, ...)
+      - pattern-not: '$F(..., <... $VALUE ? $X : $Y ...>, ...)'
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: >-
+            ^(\$\{\s*)?[A-Za-z_$][\w$.\[\]"'-]*?(?i:password|passwd|passphrase|pwd|token|secret|authorization|api_?key|api-key|cookie|cookies|credentials?)["']?\]?(\s*\})?$
+    metadata:
+      flawx-check-id: FX-JS-048
+      flawx-profile: S
+      flawx-category: info-disclosure
+      flawx-severity: low
+      cwe: ["CWE-532: Insertion of Sensitive Information into Log File"]
+      owasp: ["A09:2021 - Security Logging and Monitoring Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Do not log credentials. Log a non-secret identifier instead (user ID, the last 4
+        characters of a token, a request ID), or configure your logger to redact these fields
+        (e.g. pino's `redact: ["req.headers.authorization", "*.password"]`).
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude
+        - https://cwe.mitre.org/data/definitions/532.html

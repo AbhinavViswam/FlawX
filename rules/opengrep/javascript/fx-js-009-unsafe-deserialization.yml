@@ -1,0 +1,85 @@
+rules:
+  - id: fx-js-009-unsafe-deserialization
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Data is deserialized with an API that can run code: node-serialize `unserialize()`, `eval()`
+      on serialize-javascript output, or js-yaml with an unsafe schema / `unsafeLoad`. If the input
+      can come from an attacker, they can execute code on the server (unsafe deserialization).
+    pattern-either:
+      # node-serialize
+      - pattern: require("node-serialize").unserialize(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $S = require("node-serialize");
+                  ...
+              - pattern-inside: |
+                  import $S from "node-serialize";
+                  ...
+              - pattern-inside: |
+                  import * as $S from "node-serialize";
+                  ...
+          - pattern: $S.unserialize(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  const {..., unserialize, ...} = require("node-serialize");
+                  ...
+              - pattern-inside: |
+                  import {..., unserialize, ...} from "node-serialize";
+                  ...
+          - pattern: unserialize(...)
+      # serialize-javascript output evaluated
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $SER = require("serialize-javascript");
+                  ...
+              - pattern-inside: |
+                  import $SER from "serialize-javascript";
+                  ...
+          - pattern-either:
+              - pattern: eval(<... $SER(...) ...>)
+              - pattern: new Function(<... $SER(...) ...>)
+              - patterns:
+                  - pattern-inside: |
+                      $V = $SER(...);
+                      ...
+                  - pattern-either:
+                      - pattern: eval(<... $V ...>)
+                      - pattern: new Function(<... $V ...>)
+      # js-yaml unsafe loading
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $Y = require("js-yaml");
+                  ...
+              - pattern-inside: |
+                  import $Y from "js-yaml";
+                  ...
+              - pattern-inside: |
+                  import * as $Y from "js-yaml";
+                  ...
+          - pattern-either:
+              - pattern: $Y.unsafeLoad(...)
+              - pattern: $Y.unsafeLoadAll(...)
+              - pattern: '$Y.load($DATA, {..., schema: $Y.DEFAULT_FULL_SCHEMA, ...})'
+              - pattern: '$Y.loadAll($DATA, ..., {..., schema: $Y.DEFAULT_FULL_SCHEMA, ...})'
+              - pattern: '$Y.load($DATA, {..., schema: DEFAULT_FULL_SCHEMA, ...})'
+    metadata:
+      flawx-check-id: FX-JS-009
+      flawx-profile: S
+      flawx-category: injection
+      flawx-severity: critical
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+      owasp: ["A08:2021 - Software and Data Integrity Failures"]
+      confidence: HIGH
+      remediation: >-
+        Remove `node-serialize` and use `JSON.parse()` for untrusted data, validating the result
+        with a schema. Never `eval()` serialized data; parse it as JSON instead. With js-yaml, use
+        `yaml.load()` from js-yaml 4+ with the default (safe) schema, never `unsafeLoad` or
+        `DEFAULT_FULL_SCHEMA`.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html
+        - https://cwe.mitre.org/data/definitions/502.html

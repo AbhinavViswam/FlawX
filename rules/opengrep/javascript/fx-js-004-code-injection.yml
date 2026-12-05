@@ -34,6 +34,7 @@ rules:
       - pattern: setInterval($X + "...", ...)
     metadata:
       flawx-check-id: FX-JS-004
+      flawx-profile: Q
       flawx-category: injection
       flawx-severity: high
       cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"]

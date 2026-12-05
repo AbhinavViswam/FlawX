@@ -16,6 +16,9 @@
     {"rule_id": "FX-JS-040", "mode": "code", "tool": "opengrep", "path": "server.js", "snippet": "cors({ origin: true, credentials: true })"},
     {"rule_id": "FX-JS-046", "mode": "code", "tool": "opengrep", "path": "src/config.js", "snippet": "rejectUnauthorized: false"},
     {"rule_id": "FX-NX-006", "mode": "code", "tool": "opengrep", "path": "web/next.config.js", "snippet": "productionBrowserSourceMaps: true"},
+    {"rule_id": "FX-JS-037", "mode": "code", "tool": "opengrep", "path": "server.js", "snippet": "app.use(session({ secret: \""},
+    {"rule_id": "FX-JS-041", "mode": "code", "tool": "opengrep", "path": "server.js", "snippet": "const app = express();"},
+    {"rule_id": "FX-JS-042", "mode": "code", "tool": "opengrep", "path": "server.js", "snippet": "const app = express();"},
 
     {"rule_id": "FX-DEP-001", "mode": "code", "tool": "trivy", "path": "package-lock.json", "package": "lodash", "version": "4.17.15"},
     {"rule_id": "FX-DEP-004", "mode": "code", "tool": "native", "path": "web/package.json"},

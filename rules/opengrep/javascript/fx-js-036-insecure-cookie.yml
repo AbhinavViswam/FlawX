@@ -15,6 +15,7 @@ rules:
           - pattern-not: '$RES.cookie($NAME, $VALUE, {..., secure: true, ...})'
     metadata:
       flawx-check-id: FX-JS-036
+      flawx-profile: Q
       flawx-category: session
       flawx-severity: medium
       cwe: ["CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute",

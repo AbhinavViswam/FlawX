@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from flawx.models import Category, Confidence, CoverageStatus, LocationKind, Severity
+from flawx.models import Category, Confidence, CoverageStatus, LocationKind, Profile, Severity
 from flawx.parsers.opengrep import parse
 from flawx.runners import opengrep as runner
 from flawx.runners.base import ToolResolver
@@ -292,3 +292,109 @@ def test_parser_opengrep_non_secret_rules_keep_evidence() -> None:
     data["results"][0]["extra"]["metadata"]["flawx-category"] = "injection"
     (finding,) = parse(json.dumps(data)).findings
     assert "flawx-demo-fake-jwt-secret" in (finding.evidence or "")
+
+
+# ---------------------------------------------------------------- profiles (FX-025, ADR-015)
+
+
+def make_rules(root: Path) -> Path:
+    rules = root / "rules"
+    rules.mkdir()
+    for name, profile in [("q", "Q"), ("s", "S"), ("d", "D"), ("none", None)]:
+        meta = f"\n      flawx-profile: {profile}" if profile else ""
+        (rules / f"{name}.yml").write_text(
+            f"rules:\n  - id: {name}\n    metadata:\n      flawx-check-id: FX-T-001{meta}\n",
+            encoding="utf-8",
+        )
+    (rules / "broken.yml").write_text("rules: [", encoding="utf-8")
+    return rules
+
+
+def test_runner_opengrep_select_rules_by_profile(tmp_path: Path) -> None:
+    rules = make_rules(tmp_path)
+
+    def names(profile: Profile) -> list[str]:
+        return sorted(p.stem for p in runner.select_rule_files(rules, profile))
+
+    assert names(Profile.QUICK) == ["q"]
+    assert names(Profile.STANDARD) == ["broken", "none", "q", "s"]  # missing tag -> S
+    assert names(Profile.DEEP) == ["broken", "d", "none", "q", "s"]
+
+
+def test_runner_opengrep_build_argv_with_rule_files(tmp_path: Path) -> None:
+    files = [tmp_path / "a.yml", tmp_path / "b.yml"]
+    argv = runner.build_argv("opengrep", files, [])
+    assert argv.count("--config") == 2
+    assert argv[argv.index("--config") + 1] == str(files[0].resolve())
+
+
+def test_runner_opengrep_quick_profile_note(tmp_path: Path, fake_bin: Path) -> None:
+    make_fake_opengrep(fake_bin, "findings.json")
+    rules = make_rules(tmp_path)
+    result = runner.run(
+        FIXTURES / "project",
+        rules_dir=rules,
+        profile=Profile.QUICK,
+        resolver=ToolResolver(use_docker=False),
+    )
+    assert result.status is CoverageStatus.RAN
+    assert "1 of 5 rules (quick profile)" in result.coverage_note
+    full = runner.run(
+        FIXTURES / "project",
+        rules_dir=rules,
+        profile=Profile.DEEP,
+        resolver=ToolResolver(use_docker=False),
+    )
+    assert "profile" not in full.coverage_note  # all rules: no note
+
+
+# ---------------------------------------------------------------- packaged rules (FX-024)
+
+
+def test_runner_opengrep_default_rules_dir_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(runner.RULES_ENV_VAR, raising=False)
+    packaged = tmp_path / "pkg" / "rules" / "opengrep"
+    monkeypatch.setattr(runner, "PACKAGED_RULES_DIR", packaged)
+    assert runner.default_rules_dir() == runner.SOURCE_RULES_DIR  # source tree (dev install)
+    packaged.mkdir(parents=True)
+    assert runner.default_rules_dir() == packaged  # installed wheel
+    monkeypatch.setenv(runner.RULES_ENV_VAR, str(tmp_path / "custom"))
+    assert runner.default_rules_dir() == tmp_path / "custom"
+
+
+def test_runner_opengrep_wheel_includes_rules() -> None:
+    import tomllib
+
+    repo = Path(__file__).resolve().parents[2]
+    config = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))
+    include = config["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    assert include["rules/opengrep"] == "flawx/rules/opengrep"
+    assert repo / "rules" / "opengrep" == runner.SOURCE_RULES_DIR
+    assert runner.PACKAGED_RULES_DIR.parts[-3:] == ("flawx", "rules", "opengrep")
+
+
+def test_parser_opengrep_masks_secrets_in_any_category() -> None:
+    line = 'app.use(session({ secret: "flawx-demo-fake-session-secret", resave: false }));'
+    data = json.loads(secret_result(line, None))
+    data["results"][0]["extra"]["metadata"]["flawx-category"] = "session"
+    (finding,) = parse(json.dumps(data)).findings
+    assert finding.evidence == 'app.use(session({ secret: "flaw****", resave: false }));'
+    assert "flawx-demo-fake-session-secret" not in finding.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("line", "masked"),
+    [
+        ('const cfg = { password: "hunter2hunter2" };', 'const cfg = { password: "hunt****" };'),
+        ("apiKey = 'abcd1234efgh'", "apiKey = 'abcd****'"),
+        ('{"client_secret": "s3cr3t-value-1"}', '{"client_secret": "s3cr****"}'),
+        ('res.cookie("token", token)', 'res.cookie("token", token)'),  # no literal value: unchanged
+        ('const name = "not sensitive";', 'const name = "not sensitive";'),
+    ],
+)
+def test_parser_opengrep_mask_sensitive_assignments(line: str, masked: str) -> None:
+    from flawx.parsers.opengrep import mask_sensitive_assignments
+
+    assert mask_sensitive_assignments(line) == masked

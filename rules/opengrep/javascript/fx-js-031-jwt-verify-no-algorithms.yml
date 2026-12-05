@@ -1,0 +1,45 @@
+rules:
+  - id: fx-js-031-jwt-verify-no-algorithms
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      `jwt.verify()` is called without an `algorithms` allow-list (or the list allows `none`).
+      The token header then decides how it is checked, which enables algorithm-confusion and
+      unsigned-token attacks.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $JWT = require("jsonwebtoken");
+              ...
+          - pattern-inside: |
+              import $JWT from "jsonwebtoken";
+              ...
+          - pattern-inside: |
+              import * as $JWT from "jsonwebtoken";
+              ...
+      - pattern-either:
+          - pattern: $JWT.verify($TKN, $KEY)
+          - pattern: $JWT.verify($TKN, $KEY, function (...) { ... })
+          - pattern: $JWT.verify($TKN, $KEY, (...) => { ... })
+          - patterns:
+              - pattern-either:
+                  - pattern: $JWT.verify($TKN, $KEY, {...})
+                  - pattern: $JWT.verify($TKN, $KEY, {...}, $CB)
+              - pattern-not: '$JWT.verify($TKN, $KEY, {..., algorithms: $ALGS, ...}, ...)'
+          - pattern: '$JWT.verify($TKN, $KEY, {..., algorithms: [..., "none", ...], ...}, ...)'
+    metadata:
+      flawx-check-id: FX-JS-031
+      flawx-profile: S
+      flawx-category: auth
+      flawx-severity: high
+      cwe: ["CWE-347: Improper Verification of Cryptographic Signature"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Always pass an explicit allow-list with only the algorithm you issue tokens with, e.g.
+        `jwt.verify(token, key, { algorithms: ["HS256"] })` (or `["RS256"]` for public keys).
+        Never include `"none"`. Keep `jsonwebtoken` at version 9 or later.
+      references:
+        - https://github.com/auth0/node-jsonwebtoken#jwtverifytoken-secretorpublickey-options-callback
+        - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+        - https://auth0.com/blog/critical-vulnerabilities-in-json-web-token-libraries/

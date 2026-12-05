@@ -149,7 +149,7 @@ demo/vulnerable-express/   deliberately vulnerable app used for end-to-end tests
 - Every native check has a `check_id` from `docs/CHECKS.md`. Every finding carries `rule_id`,
   `cwe`, `owasp`, a `remediation` and a severity.
 - Every Opengrep rule needs metadata (`cwe`, `owasp`, `confidence`, `flawx-check-id`,
-  `remediation`; optional: `references`, `flawx-category`, `flawx-severity`, see
+  `flawx-profile` (Q/S/D, same as its CHECKS.md row; quick scans run only Q rules), `remediation`; optional: `references`, `flawx-category`, `flawx-severity`, see
   `parsers/opengrep.py`) and a test file in `rules/opengrep/tests/` with `// ruleid:` and `// ok:` annotations.
   Rules in the `secrets` category must capture the secret value as `$SECRET`, so the parser
   masks exactly that value (otherwise every string literal of 8+ chars on the line is masked).

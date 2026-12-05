@@ -149,6 +149,13 @@ def _to_finding(raw: Any, root: Path | None) -> Finding | None:
     key_evidence = evidence
     if category is Category.SECRETS:
         evidence, key_evidence = _redact_secret_evidence(evidence, extra.get("metavars"))
+    else:
+        # Safety net for every other rule: a matched line can still contain a secret,
+        # e.g. `session({ secret: "..." })` reported for its cookie settings (FX-JS-037).
+        masked = mask_sensitive_assignments(evidence)
+        if masked != evidence:
+            digests = ",".join(sorted(secret_digest(v) for v in _sensitive_values(evidence)))
+            evidence, key_evidence = masked, f"{masked}\x1f{digests}"
     return Finding(
         fingerprint=compute_fingerprint(rule_id, location, key_evidence),
         rule_id=rule_id,
@@ -266,6 +273,25 @@ def _format_error(raw: Any) -> str:
 _SECRET_METAVAR = re.compile(r"SECRET|TOKEN|PASSW|PASSWD|API_?KEY|PRIVATE|^\$KEY$", re.I)
 # Fallback when a secrets rule captures nothing: mask every string literal this long or longer.
 _STRING_LITERAL = re.compile(r"""(['"`])((?:(?!\1)[^\\\n]|\\.){8,})\1""")
+# `secret: "..."`, `password = '...'`, `"apiKey": "..."` etc. in any finding's evidence.
+_SENSITIVE_ASSIGNMENT = re.compile(
+    r"""((?:secret|passw(?:or)?d|pwd|token|api_?key|private_?key|client_?secret|auth)"""
+    r"""['"]?\s*[:=]\s*)(['"`])((?:(?!\2)[^\\\n]|\\.){4,})\2""",
+    re.IGNORECASE,
+)
+
+
+def _sensitive_values(evidence: str | None) -> list[str]:
+    return [m.group(3) for m in _SENSITIVE_ASSIGNMENT.finditer(evidence or "")]
+
+
+def mask_sensitive_assignments(evidence: str | None) -> str | None:
+    """Mask string values assigned to secret-like keys (works for any rule category)."""
+    if not evidence:
+        return evidence
+    return _SENSITIVE_ASSIGNMENT.sub(
+        lambda m: m.group(1) + m.group(2) + mask(m.group(3)) + m.group(2), evidence
+    )
 
 
 def _secret_values(metavars: Any) -> list[str]:

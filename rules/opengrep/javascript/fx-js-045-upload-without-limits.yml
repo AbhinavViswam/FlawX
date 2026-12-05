@@ -1,0 +1,52 @@
+rules:
+  - id: fx-js-045-upload-without-limits
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      File upload is configured without a file size limit and/or without a file type filter.
+      Attackers can fill the disk or memory with huge uploads, or upload dangerous file types
+      (e.g. .html, .svg, .js) that are later served to other users.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: multer()
+              - pattern: multer({...})
+          - pattern-not: 'multer({..., limits: {..., fileSize: $S, ...}, ..., fileFilter: $F, ...})'
+          - pattern-not: 'multer({..., fileFilter: $F, ..., limits: {..., fileSize: $S, ...}, ...})'
+      - patterns:
+          - pattern-either:
+              - pattern: formidable()
+              - pattern: formidable({...})
+              - pattern: new formidable.IncomingForm()
+              - pattern: new formidable.IncomingForm({...})
+              - pattern: new IncomingForm()
+              - pattern: new IncomingForm({...})
+          - pattern-not: 'formidable({..., maxFileSize: $S, ...})'
+          - pattern-not: 'new formidable.IncomingForm({..., maxFileSize: $S, ...})'
+          - pattern-not: 'new IncomingForm({..., maxFileSize: $S, ...})'
+      - patterns:
+          - pattern-either:
+              - pattern: busboy({...})
+              - pattern: Busboy({...})
+              - pattern: new Busboy({...})
+          - pattern-not: 'busboy({..., limits: {..., fileSize: $S, ...}, ...})'
+          - pattern-not: 'Busboy({..., limits: {..., fileSize: $S, ...}, ...})'
+          - pattern-not: 'new Busboy({..., limits: {..., fileSize: $S, ...}, ...})'
+    metadata:
+      flawx-check-id: FX-JS-045
+      flawx-profile: S
+      flawx-category: other
+      flawx-severity: medium
+      cwe: ["CWE-434: Unrestricted Upload of File with Dangerous Type"]
+      owasp: ["A04:2021 - Insecure Design"]
+      confidence: MEDIUM
+      remediation: >-
+        Set an explicit size limit and an allow-list of file types, e.g.
+        `multer({ dest: "uploads/", limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, cb) => cb(null, ["image/png", "image/jpeg"].includes(file.mimetype)) })`.
+        For formidable set `maxFileSize` (and `filter`), for busboy set `limits.fileSize`. Store
+        uploads outside the web root under random names and check the file content, not only the
+        extension.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+        - https://github.com/expressjs/multer#limits
+        - https://github.com/node-formidable/formidable#options

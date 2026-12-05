@@ -1,0 +1,49 @@
+rules:
+  - id: fx-nx-002-route-handler-without-auth
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      This API route accepts state-changing requests but never checks who is calling it (no auth,
+      session, token or webhook-signature check found in the handler). Anyone on the internet can
+      call it directly.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: 'export async function $FN(...) { $...BODY }'
+                  - pattern: 'export function $FN(...) { $...BODY }'
+                  - pattern: 'export const $FN = async (...) => { $...BODY }'
+              - metavariable-regex:
+                  metavariable: $FN
+                  regex: ^(POST|PUT|PATCH|DELETE)$
+          - patterns:
+              - pattern-either:
+                  - pattern: 'export default async function $FN($REQ, $RES) { $...BODY }'
+                  - pattern: 'export default function $FN($REQ, $RES) { $...BODY }'
+              - metavariable-pattern:
+                  metavariable: $...BODY
+                  pattern-either:
+                    - pattern: $REQ.body
+                    - pattern: $REQ.method
+      - metavariable-regex:
+          metavariable: $...BODY
+          regex: (?i)^(?![\s\S]*(\bauth\s*\(|\.auth\.|\bauth\.protect|getauth\s*\(|session|currentuser|getuser\s*\(|requireauth|requireuser|requireadmin|requirerole|isauthenticated|isloggedin|withauth|checkauth|ensureauth|verifytoken|gettoken\s*\(|jwtverify|jwt\.verify|validaterequest|authorize|authorization|bearer|api[-_]?key|cookies\s*\(\s*\)|constructevent|verifywebhook|verifysignature|signature|webhook\.verify|timingsafeequal))
+      - focus-metavariable: $FN
+    metadata:
+      flawx-check-id: FX-NX-002
+      flawx-profile: S
+      flawx-category: auth
+      flawx-severity: medium
+      cwe: ["CWE-306: Missing Authentication for Critical Function"]
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      confidence: LOW
+      remediation: >-
+        Check the caller at the start of the handler, e.g.
+        `const session = await auth(); if (!session) return new Response("Unauthorized", { status: 401 });`
+        (pages/api: `getServerSession(req, res, authOptions)`). For webhooks, verify the provider's
+        signature instead. If the route is intentionally public, add rate limiting and ignore this
+        finding.
+      references:
+        - https://nextjs.org/docs/app/guides/authentication#route-handlers
+        - https://nextjs.org/docs/pages/building-your-application/routing/api-routes
+        - https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/

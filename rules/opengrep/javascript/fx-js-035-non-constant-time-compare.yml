@@ -1,0 +1,51 @@
+rules:
+  - id: fx-js-035-non-constant-time-compare
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      A token, signature, HMAC or other secret is compared with `===`/`==`. This comparison stops
+      at the first different character, so response timing can leak the expected value.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $A === $B
+                  - pattern: $A == $B
+                  - pattern: $A !== $B
+                  - pattern: $A != $B
+              - metavariable-regex:
+                  metavariable: $A
+                  regex: >-
+                    ^(?!.*(?i:location\.hash|page_?token|next_?token|continuation_?token|cursor_?token|token_?type|\.length|typeof)).*(?i:token|signature|hmac|digest|secret|api_?key|hash|_?sig)(['"]\])?$
+          - patterns:
+              - pattern-either:
+                  - pattern: $A === $B
+                  - pattern: $A == $B
+                  - pattern: $A !== $B
+                  - pattern: $A != $B
+              - metavariable-regex:
+                  metavariable: $B
+                  regex: >-
+                    ^(?!.*(?i:location\.hash|page_?token|next_?token|continuation_?token|cursor_?token|token_?type|\.length|typeof)).*(?i:token|signature|hmac|digest|secret|api_?key|hash|_?sig)(['"]\])?$
+      # Both sides must be values (variables, properties or calls), not literals or typeof checks.
+      - metavariable-regex:
+          metavariable: $A
+          regex: ^(?!(null|undefined|true|false|NaN|typeof\s))[A-Za-z_$]
+      - metavariable-regex:
+          metavariable: $B
+          regex: ^(?!(null|undefined|true|false|NaN|typeof\s))[A-Za-z_$]
+    metadata:
+      flawx-check-id: FX-JS-035
+      flawx-profile: S
+      flawx-category: crypto
+      flawx-severity: low
+      cwe: ["CWE-208: Observable Timing Discrepancy"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      confidence: LOW
+      remediation: >-
+        Compare secrets in constant time: convert both values to Buffers of equal length and use
+        `crypto.timingSafeEqual(a, b)` (check the lengths first, since it throws when they differ).
+        Comparing fixed-length digests (e.g. HMAC of both values) also works.
+      references:
+        - https://nodejs.org/api/crypto.html#cryptotimingsafeequala-b
+        - https://cwe.mitre.org/data/definitions/208.html

@@ -1,0 +1,52 @@
+rules:
+  - id: fx-js-011-xxe
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      XML is parsed with libxmljs and external entity expansion or DTD loading enabled
+      (`noent`, `dtdload` or `dtdvalid` set to true). A crafted XML document can read local files
+      or make the server send requests to internal hosts (XML external entity, XXE).
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: '$LIB.$PARSE($XML, {..., noent: true, ...})'
+              - pattern: '$LIB.$PARSE($XML, {..., dtdload: true, ...})'
+              - pattern: '$LIB.$PARSE($XML, {..., dtdvalid: true, ...})'
+              - pattern: '$PARSE($XML, {..., noent: true, ...})'
+              - pattern: '$PARSE($XML, {..., dtdload: true, ...})'
+              - pattern: '$PARSE($XML, {..., dtdvalid: true, ...})'
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(parseXml|parseXmlString|parseXmlAsync)$
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $OPTS = {..., noent: true, ...};
+                  ...
+              - pattern-inside: |
+                  $OPTS = {..., dtdload: true, ...};
+                  ...
+              - pattern-inside: |
+                  $OPTS = {..., dtdvalid: true, ...};
+                  ...
+          - pattern-either:
+              - pattern: $LIB.$PARSE($XML, $OPTS)
+              - pattern: $PARSE($XML, $OPTS)
+          - metavariable-regex:
+              metavariable: $PARSE
+              regex: ^(parseXml|parseXmlString|parseXmlAsync)$
+    metadata:
+      flawx-check-id: FX-JS-011
+      flawx-profile: S
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-611: Improper Restriction of XML External Entity Reference"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: HIGH
+      remediation: >-
+        Remove `noent: true`, `dtdload: true` and `dtdvalid: true` from the parser options so
+        external entities and DTDs are not loaded. Prefer JSON for untrusted input, or a parser that
+        does not resolve external entities (e.g. fast-xml-parser).
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
+        - https://cwe.mitre.org/data/definitions/611.html

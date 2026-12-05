@@ -1,0 +1,87 @@
+rules:
+  - id: fx-js-047-weak-crypto
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Weak or misused cryptography: a deprecated cipher API without an IV, ECB mode or a broken
+      cipher (DES/RC4), a hard-coded IV, or an MD5/SHA-1 hash. These leak patterns in the data
+      or allow forgeries and collisions.
+    pattern-either:
+      # Deprecated: derives key and IV from the password with MD5, no salt, same IV every time.
+      - pattern: $C.createCipher(...)
+      - pattern: $C.createDecipher(...)
+      - pattern: createCipher(...)
+      - pattern: createDecipher(...)
+      # ECB mode or broken ciphers.
+      - patterns:
+          - pattern-either:
+              - pattern: $C.createCipheriv("$ALG", ...)
+              - pattern: $C.createDecipheriv("$ALG", ...)
+              - pattern: createCipheriv("$ALG", ...)
+              - pattern: createDecipheriv("$ALG", ...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: (?i)(.*-ecb$|^(des|des-cbc|des-cfb|des-ofb|des-ede|des-ede-cbc|rc2|rc2-cbc|rc4|rc4-40|bf|bf-cbc|bf-ecb|blowfish)$)
+      # Constant IV (string or Buffer literal, or an all-zero buffer).
+      - patterns:
+          - pattern-either:
+              - pattern: $C.createCipheriv($ALG, $KEY, $IV, ...)
+              - pattern: createCipheriv($ALG, $KEY, $IV, ...)
+          - metavariable-pattern:
+              metavariable: $IV
+              pattern-either:
+                - pattern: '"..."'
+                - pattern: Buffer.from("...", ...)
+                - pattern: Buffer.from([...])
+                - pattern: new Buffer("...", ...)
+                - pattern: Buffer.alloc(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $IV = Buffer.from("...", ...);
+                  ...
+              - pattern-inside: |
+                  $IV = Buffer.from([...]);
+                  ...
+              - pattern-inside: |
+                  $IV = Buffer.alloc(...);
+                  ...
+          - pattern-either:
+              - pattern: $C.createCipheriv($ALG, $KEY, $IV, ...)
+              - pattern: createCipheriv($ALG, $KEY, $IV, ...)
+      # MD5 / SHA-1 (password hashing is reported by FX-JS-033 instead).
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $C.createHash("$HALG")
+                      - pattern: createHash("$HALG")
+                  - pattern-not-inside: $C.createHash($A).update(...)
+                  - pattern-not-inside: createHash($A).update(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $C.createHash("$HALG").update($DATA, ...)
+                      - pattern: createHash("$HALG").update($DATA, ...)
+                  - metavariable-regex:
+                      metavariable: $DATA
+                      regex: ^(?!.*(?i:passw|pwd|passphrase))
+          - metavariable-regex:
+              metavariable: $HALG
+              regex: (?i)^(md4|md5|sha-?1)$
+    metadata:
+      flawx-check-id: FX-JS-047
+      flawx-profile: S
+      flawx-category: crypto
+      flawx-severity: medium
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Use authenticated encryption: `crypto.createCipheriv("aes-256-gcm", key, iv)` with a fresh
+        random IV from `crypto.randomBytes(12)` for every message (store it next to the
+        ciphertext) and check the auth tag. Replace `createCipher`/`createDecipher`, ECB, DES and
+        RC4. Use SHA-256 or better instead of MD5/SHA-1 for integrity, and HMAC for authenticity.
+      references:
+        - https://nodejs.org/api/crypto.html#cryptocreatecipherivalgorithm-key-iv-options
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
+        - https://cwe.mitre.org/data/definitions/327.html

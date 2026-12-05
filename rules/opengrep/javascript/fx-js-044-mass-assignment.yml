@@ -1,0 +1,69 @@
+rules:
+  - id: fx-js-044-mass-assignment
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      The whole request body is written straight into a database model. An attacker can add extra
+      fields (e.g. `role`, `isAdmin`, `ownerId`, `balance`) and change data they should not control.
+    patterns:
+      - pattern-either:
+          - pattern: $MODEL.create($REQ.body, ...)
+          - pattern: $MODEL.create({..., ...$REQ.body, ...}, ...)
+          - pattern: $MODEL.build($REQ.body, ...)
+          - pattern: $MODEL.insertMany($REQ.body, ...)
+          - pattern: $MODEL.insertOne($REQ.body, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern: new $CLS($REQ.body, ...)
+                  - pattern: 'new $CLS({..., ...$REQ.body, ...}, ...)'
+              - metavariable-regex:
+                  metavariable: $CLS
+                  regex: ^(?!(Object|Promise|Map|Set|WeakMap|Array|Buffer|URLSearchParams|Error|TypeError|Date|Blob|Response|Request|Headers|FormData|URL|TextEncoder|Uint8Array)$)[A-Z]\w*$
+          - pattern: '$MODEL.update($REQ.body, {..., where: $W, ...})'
+          - pattern: '$MODEL.update({..., ...$REQ.body, ...}, {..., where: $W, ...})'
+          - pattern: $MODEL.findByIdAndUpdate($ID, $REQ.body, ...)
+          - pattern: '$MODEL.findByIdAndUpdate($ID, {..., ...$REQ.body, ...}, ...)'
+          - pattern: $MODEL.findOneAndUpdate($F, $REQ.body, ...)
+          - pattern: '$MODEL.findOneAndUpdate($F, {..., ...$REQ.body, ...}, ...)'
+          - pattern: $MODEL.updateOne($F, $REQ.body, ...)
+          - pattern: '$MODEL.updateOne($F, {..., ...$REQ.body, ...}, ...)'
+          - pattern: $MODEL.updateMany($F, $REQ.body, ...)
+          - pattern: '$MODEL.updateMany($F, {..., ...$REQ.body, ...}, ...)'
+          - pattern: '$MODEL.updateOne($F, {..., $set: $REQ.body, ...}, ...)'
+          - pattern: '$MODEL.findByIdAndUpdate($ID, {..., $set: $REQ.body, ...}, ...)'
+          - pattern: '$MODEL.findOneAndUpdate($F, {..., $set: $REQ.body, ...}, ...)'
+          - patterns:
+              - pattern-either:
+                  - pattern: '$PRISMA.$TABLE.$OP({..., data: $REQ.body, ...})'
+                  - pattern: '$PRISMA.$TABLE.$OP({..., data: {..., ...$REQ.body, ...}, ...})'
+              - metavariable-regex:
+                  metavariable: $OP
+                  regex: ^(create|createMany|update|updateMany|upsert)$
+          - pattern: '$PRISMA.$TABLE.upsert({..., create: $REQ.body, ...})'
+          - pattern: '$PRISMA.$TABLE.upsert({..., update: $REQ.body, ...})'
+          - patterns:
+              - pattern-inside: |
+                  Object.assign($DOC, $REQ.body);
+                  ...
+                  $DOC.save(...);
+              - pattern: Object.assign($DOC, $REQ.body)
+      - metavariable-regex:
+          metavariable: $REQ
+          regex: ^(req|request|ctx\.request)$
+      - pattern-not: Object.create(...)
+    metadata:
+      flawx-check-id: FX-JS-044
+      flawx-profile: S
+      flawx-category: access-control
+      flawx-severity: medium
+      cwe: ["CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: MEDIUM
+      remediation: >-
+        Copy only the fields the user may change, e.g.
+        `const { name, email } = req.body; await User.create({ name, email })`, or validate the
+        body with a strict schema (zod `.strict()`, Joi, express-validator) that rejects unknown
+        keys. Never let the client set fields such as `role`, `isAdmin` or `userId`.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html
+        - https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/

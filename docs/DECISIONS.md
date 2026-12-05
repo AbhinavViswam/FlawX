@@ -142,3 +142,17 @@ Decision:
   (ADR-012 as before).
 Consequences: Teams commit `.flawx/baseline.json` and `.flawxignore` to share accepted risks.
 The baseline holds redacted evidence only (ADR on redaction, FX-010/FX-027).
+
+## ADR-015: Opengrep rules are selected by the catalogue profile, not by confidence
+Date: 2026-12-05 · Status: accepted · Author: Claude (Opus 5.5)
+Context: FX-025 said "quick profile runs only high-confidence Opengrep rules" (PLAN.md section 5).
+But CHECKS.md puts SQL/command/code injection, XSS and JWT rules (all `confidence: MEDIUM`) in the
+quick (Q) profile. A confidence filter would silently drop the most important checks from quick
+scans.
+Decision: Every rule carries `metadata.flawx-profile` (Q/S/D), which must equal its CHECKS.md row
+(enforced by `test_rules_opengrep_match_checks_catalogue`). `runners/opengrep.select_rule_files`
+picks quick = Q, standard = Q+S, deep = Q+S+D; a missing or unreadable tag counts as S. When not
+every rule is selected, the files are passed as separate `--config` arguments and the coverage note
+says "N of M rules (<profile> profile)". The catalogue, which is curated per check, decides what's
+"quick"; confidence stays a per-finding signal for scoring.
+Consequences: Adding a rule means picking its profile in CHECKS.md and tagging the rule the same.

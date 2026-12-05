@@ -1,0 +1,54 @@
+rules:
+  - id: fx-js-037-express-session-insecure-config
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      express-session is configured with an insecure session cookie (no `secure: true`,
+      `secure: false` or `httpOnly: false`) or with the well-known example secret
+      "keyboard cat". The session ID can leak over plain HTTP or to scripts, or be forged.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $SESSION = require("express-session");
+              ...
+          - pattern-inside: |
+              import $SESSION from "express-session";
+              ...
+          - pattern-inside: |
+              import * as $SESSION from "express-session";
+              ...
+      - pattern-either:
+          # No cookie options at all: express-session defaults to `secure: false`.
+          - patterns:
+              - pattern: $SESSION({...})
+              - pattern-not: '$SESSION({..., cookie: $COOKIE, ...})'
+          # Cookie options given, but without `secure`.
+          - patterns:
+              - pattern: '$SESSION({..., cookie: {...}, ...})'
+              - pattern-not: '$SESSION({..., cookie: {..., secure: $SECURE, ...}, ...})'
+          - pattern: '$SESSION({..., cookie: {..., secure: false, ...}, ...})'
+          - pattern: '$SESSION({..., cookie: {..., httpOnly: false, ...}, ...})'
+          # The example secret from the express-session README.
+          - patterns:
+              - pattern: '$SESSION({..., secret: "$SECRET", ...})'
+              - metavariable-regex:
+                  metavariable: $SECRET
+                  regex: ^keyboard cat$
+    metadata:
+      flawx-check-id: FX-JS-037
+      flawx-profile: S
+      flawx-category: session
+      flawx-severity: medium
+      cwe: ["CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag",
+            "CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: MEDIUM
+      remediation: >-
+        Pass `cookie: { secure: true, httpOnly: true, sameSite: "lax" }` to `session()` (use
+        `app.set("trust proxy", 1)` behind a TLS-terminating proxy, or `secure: "auto"`), never set
+        `httpOnly: false`, and load a long random `secret` from the environment instead of
+        "keyboard cat".
+      references:
+        - https://github.com/expressjs/session#cookie
+        - https://expressjs.com/en/advanced/best-practice-security.html#use-cookies-securely
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies

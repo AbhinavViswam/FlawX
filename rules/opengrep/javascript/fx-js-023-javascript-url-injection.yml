@@ -1,0 +1,84 @@
+rules:
+  - id: fx-js-023-javascript-url-injection
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A URL taken from the query string, location hash or request data is used as a link or
+      resource URL (href/src) without validation. A `javascript:` URL supplied by an attacker
+      runs script in the user's browser when the link is clicked or loaded (XSS).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: location.hash
+          - pattern: location.search
+          - pattern: $W.location.hash
+          - pattern: $W.location.search
+          - pattern: new URLSearchParams(...)
+          - pattern: $U.searchParams
+          - pattern: useSearchParams()
+          - pattern: searchParams.get(...)
+          - pattern: searchParams.$K
+          - pattern: router.query
+          - pattern: useRouter().query
+          - pattern: req.query
+          - pattern: req.params
+          - pattern: req.body
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: encodeURIComponent(...)
+          - pattern: sanitizeUrl(...)
+          - pattern: $X.sanitizeUrl(...)
+          - pattern: safeUrl(...)
+          - pattern: isSafeUrl(...)
+          - pattern: parseInt(...)
+          - pattern: Number(...)
+          # A fixed prefix (path, scheme or host) makes a javascript: URL impossible.
+          - patterns:
+              - pattern: '"$PREFIX" + $Y'
+              - metavariable-regex:
+                  metavariable: $PREFIX
+                  regex: ^(/|\.|\?|#|https?://|mailto:)
+          - patterns:
+              - pattern: '`$PREFIX${$Y}...`'
+              - metavariable-regex:
+                  metavariable: $PREFIX
+                  regex: ^(/|\.|\?|#|https?://|mailto:)
+      # Protocol allow-list check before use.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... $V.startsWith(...) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $RE.test($V) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $V.protocol ...>) { ... }
+                  ...
+          - pattern: $V
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.href = $X
+              - pattern: $EL.src = $X
+              - pattern: $EL.action = $X
+              - pattern: $EL.formAction = $X
+              - pattern: $EL.setAttribute("=~/^(href|src|action|formaction|xlink:href)$/", $X)
+              - pattern: '<$TAG href={$X} />'
+              - pattern: '<$TAG href={$X}>...</$TAG>'
+              - pattern: '<$TAG src={$X} />'
+              - pattern: '<$TAG src={$X}>...</$TAG>'
+          - focus-metavariable: $X
+    metadata:
+      flawx-check-id: FX-JS-023
+      flawx-profile: S
+      flawx-category: xss
+      flawx-severity: medium
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Parse the value with `new URL(value, location.origin)` and only allow the `http:` and
+        `https:` protocols (or only same-origin paths) before using it as an href/src. Prefer
+        building links from a fixed path, e.g. `"/items/" + encodeURIComponent(id)`.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html

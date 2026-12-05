@@ -8,6 +8,7 @@ rules:
     pattern: '{..., productionBrowserSourceMaps: true, ...}'
     metadata:
       flawx-check-id: FX-NX-006
+      flawx-profile: Q
       flawx-category: info-disclosure
       flawx-severity: medium
       cwe: ["CWE-540: Inclusion of Sensitive Information in Source Code"]

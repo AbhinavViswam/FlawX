@@ -1,0 +1,41 @@
+rules:
+  - id: fx-js-034-math-random-token
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      `Math.random()` is used to build what looks like a token, secret, OTP or ID. It is not
+      cryptographically secure, so attackers can predict the values it produces.
+    patterns:
+      - pattern-either:
+          - pattern: $NAME = <... Math.random() ...>
+          - pattern: $OBJ.$NAME = <... Math.random() ...>
+          - pattern: '{..., $NAME: <... Math.random() ...>, ...}'
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      function $NAME(...) { ... }
+                  - pattern-inside: |
+                      $NAME = function (...) { ... }
+                  - pattern-inside: |
+                      $NAME = (...) => { ... }
+              - pattern: return <... Math.random() ...>;
+          - pattern: '$NAME = (...) => <... Math.random() ...>'
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: >-
+            ^(?!.*(?i:element|dom|input|label|component|html|field|node|chart|tooltip|modal|anim|frame|color|colour|delay|jitter|backoff|index|offset|position|random)).*((?i:token|secret|otp|nonce|session|passw|salt|reset|api_?key|private_?key|secret_?key|access_?key|signing_?key|csrf|verif|invite|auth|code|uuid|guid)|^(?i:id|key)$|[a-z0-9](Id|ID|Key)$|_(?i:id|key)$)
+    metadata:
+      flawx-check-id: FX-JS-034
+      flawx-profile: S
+      flawx-category: crypto
+      flawx-severity: medium
+      cwe: ["CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Use a cryptographically secure generator: `crypto.randomBytes(32).toString("hex")`,
+        `crypto.randomUUID()`, or `crypto.randomInt(0, 1000000)` for numeric OTPs (in browsers,
+        `crypto.getRandomValues()` / `crypto.randomUUID()`).
+      references:
+        - https://nodejs.org/api/crypto.html#cryptorandombytessize-callback
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#secure-random-number-generation

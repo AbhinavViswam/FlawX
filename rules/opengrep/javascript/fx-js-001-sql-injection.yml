@@ -38,6 +38,7 @@ rules:
               - pattern: $DB.$executeRawUnsafe($SQL, ...)
     metadata:
       flawx-check-id: FX-JS-001
+      flawx-profile: Q
       flawx-category: injection
       flawx-severity: high
       cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]

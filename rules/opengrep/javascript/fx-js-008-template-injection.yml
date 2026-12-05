@@ -1,0 +1,70 @@
+rules:
+  - id: fx-js-008-template-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request data is compiled as a template (the template source, not just its data). Template
+      engines run expressions in the template, so an attacker can execute code on the server
+      (server-side template injection).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.body
+          - pattern: req.query
+          - pattern: req.params
+          - pattern: request.body
+          - pattern: request.query
+          - pattern: request.params
+          - pattern: ctx.request.body
+          - pattern: ctx.query
+          - pattern: ctx.params
+    pattern-sinks:
+      - patterns:
+          - pattern: $ENGINE.$METHOD($TEMPLATE, ...)
+          - metavariable-regex:
+              metavariable: $ENGINE
+              regex: ^(ejs|pug|jade)$
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(render|compile|compileClient)$
+          - focus-metavariable: $TEMPLATE
+      - patterns:
+          - pattern: $ENGINE.$METHOD($TEMPLATE, ...)
+          - metavariable-regex:
+              metavariable: $ENGINE
+              regex: ^(Handlebars|handlebars|hbs|Hogan|hogan|dot|doT)$
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(compile|precompile|template)$
+          - focus-metavariable: $TEMPLATE
+      - patterns:
+          - pattern: $ENGINE.$METHOD($TEMPLATE, ...)
+          - metavariable-regex:
+              metavariable: $ENGINE
+              regex: ^(nunjucks|env|nunjucksEnv)$
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(renderString|compile)$
+          - focus-metavariable: $TEMPLATE
+      - patterns:
+          - pattern: new nunjucks.Template($TEMPLATE, ...)
+          - focus-metavariable: $TEMPLATE
+      - patterns:
+          - pattern: _.template($TEMPLATE, ...)
+          - focus-metavariable: $TEMPLATE
+    metadata:
+      flawx-check-id: FX-JS-008
+      flawx-profile: S
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Never build or compile templates from user input. Keep templates as fixed files in your
+        project and pass user input only as template data (e.g. `ejs.renderFile("view.ejs", { name })`
+        or `res.render("view", { name })`). If users must customise content, use a logic-less format
+        and substitute values yourself.
+      references:
+        - https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/18-Testing_for_Server-side_Template_Injection
+        - https://cwe.mitre.org/data/definitions/1336.html

@@ -1,0 +1,62 @@
+rules:
+  - id: fx-js-002-nosql-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request data (req.body/req.query/req.params) is used as, or inside, a MongoDB query filter.
+      An attacker can send query operators such as `{"$ne": null}` or `$where` code instead of a
+      plain value and bypass checks or read other users' data (NoSQL injection).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.body
+          - pattern: req.query
+          - pattern: req.params
+          - pattern: request.body
+          - pattern: request.query
+          - pattern: request.params
+          - pattern: ctx.request.body
+          - pattern: ctx.query
+          - pattern: ctx.params
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: String(...)
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: $X.toString()
+          - pattern: new ObjectId(...)
+          - pattern: ObjectId(...)
+          - pattern: $M.Types.ObjectId(...)
+          - pattern: new $M.Types.ObjectId(...)
+          - pattern: mongoSanitize(...)
+          - pattern: sanitize(...)
+          - pattern: $V.sanitize(...)
+          - pattern: $V.escape(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: $COLL.$METHOD($FILTER, ...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndRemove|findOneAndReplace|updateOne|updateMany|update|deleteOne|deleteMany|remove|replaceOne|countDocuments|count|exists|where)$
+          - focus-metavariable: $FILTER
+      - patterns:
+          - pattern: '{$where: $CODE}'
+          - focus-metavariable: $CODE
+    metadata:
+      flawx-check-id: FX-JS-002
+      flawx-profile: S
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-943: Improper Neutralization of Special Elements in Data Query Logic"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Never pass request objects straight into a query filter. Build the filter from individual
+        fields and coerce each to the expected type (e.g. `{ email: String(req.body.email) }`),
+        validate input with a schema (zod/joi/express-validator), enable Mongoose `sanitizeFilter`
+        or use `express-mongo-sanitize`, and never use `$where` with request data.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html
+        - https://cwe.mitre.org/data/definitions/943.html

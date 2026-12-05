@@ -1,0 +1,87 @@
+rules:
+  - id: fx-js-022-reflected-xss
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request data (query, params or body) is written into the HTTP response with
+      res.send/res.write/res.end without HTML-escaping. Express sends strings as text/html, so an
+      attacker can craft a link that runs JavaScript in the victim's browser (reflected XSS).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.body
+          - pattern: req.query
+          - pattern: req.params
+          - pattern: request.body
+          - pattern: request.query
+          - pattern: request.params
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: escape(...)
+          - pattern: escapeHtml(...)
+          - pattern: htmlEscape(...)
+          - pattern: encodeHTML(...)
+          - pattern: $X.escape(...)
+          - pattern: $X.escapeHtml(...)
+          - pattern: $X.encode(...)
+          - pattern: $X.sanitize(...)
+          - pattern: sanitizeHtml(...)
+          - pattern: sanitize(...)
+          - pattern: xss(...)
+          - pattern: encodeURIComponent(...)
+          - pattern: parseInt(...)
+          - pattern: parseFloat(...)
+          - pattern: Number(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.send($X)
+              - pattern: $RES.write($X, ...)
+              - pattern: $RES.end($X, ...)
+              - pattern: $RES.status($C).send($X)
+              - pattern: $RES.status($C).end($X, ...)
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^(res|response)$
+          # Whole parsed objects are serialised as JSON by Express.
+          - pattern-not: $RES.send($REQ.body)
+          - pattern-not: $RES.send($REQ.query)
+          - pattern-not: $RES.send($REQ.params)
+          - pattern-not: $RES.status($C).send($REQ.body)
+          # A non-HTML content type was set first.
+          - pattern-not-inside: |
+              $RES.type("=~/json|plain|^te?xt$|csv/");
+              ...
+          - pattern-not-inside: |
+              $RES.contentType("=~/json|plain|^te?xt$|csv/");
+              ...
+          - pattern-not-inside: |
+              $RES.set("=~/(?i)content-type/", "=~/json|plain|csv/");
+              ...
+          - pattern-not-inside: |
+              $RES.setHeader("=~/(?i)content-type/", "=~/json|plain|csv/");
+              ...
+          - pattern-not-inside: |
+              $RES.header("=~/(?i)content-type/", "=~/json|plain|csv/");
+              ...
+          - pattern-not-inside: |
+              $RES.writeHead($CODE, {..., "=~/(?i)content-type/": "=~/json|plain|csv/", ...});
+              ...
+          - pattern-not-inside: '$RES.type("=~/json|plain|^te?xt$|csv/").$M(...)'
+          - pattern-not-inside: '$RES.set("=~/(?i)content-type/", "=~/json|plain|csv/").$M(...)'
+          - focus-metavariable: $X
+    metadata:
+      flawx-check-id: FX-JS-022
+      flawx-profile: S
+      flawx-category: xss
+      flawx-severity: high
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Render HTML with a template engine that escapes by default (EJS `<%= %>`, Pug,
+        Handlebars `{{ }}`) or escape the value with a library such as `escape-html`. If the
+        response is data, use `res.json(...)` or set a non-HTML type, e.g. `res.type("text/plain")`.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html
+        - https://owasp.org/www-community/attacks/xss/

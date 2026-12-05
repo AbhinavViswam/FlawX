@@ -1,0 +1,86 @@
+rules:
+  - id: fx-js-007-open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      The redirect target comes from request data. An attacker can craft a link to your site that
+      sends users to a malicious site (open redirect), which is often used for phishing and to steal
+      OAuth tokens.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.body
+          - pattern: req.query
+          - pattern: req.params
+          - pattern: request.body
+          - pattern: request.query
+          - pattern: request.params
+          - pattern: ctx.request.body
+          - pattern: ctx.query
+          - pattern: ctx.params
+          - pattern: searchParams.get(...)
+          - pattern: $X.searchParams.get(...)
+          - pattern: searchParams.$KEY
+          - pattern: $PROPS.searchParams.$KEY
+    pattern-sanitizers:
+      # A fixed relative path or fixed scheme + host prefix: the user cannot change the target site.
+      - patterns:
+          - pattern: '"$PREFIX" + $X'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(/[A-Za-z0-9_.~%-]|https?://[^/?#]+[/?#])
+      - patterns:
+          - pattern: '`$PREFIX${$X}`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^(/[A-Za-z0-9_.~%-]|https?://[^/?#$]+[/?#])
+      - pattern: encodeURIComponent(...)
+      - patterns:
+          - pattern-inside: |
+              if (<... $ALLOW.includes($X) ...>) { ... }
+          - pattern: $X
+      - patterns:
+          - pattern-inside: |
+              if (<... !$ALLOW.includes($X) ...>) { ... }
+              ...
+          - pattern: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.redirect($URL)
+              - pattern: $RES.redirect($STATUS, $URL)
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^(res|response|ctx|reply)$
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  import {..., redirect, ...} from "next/navigation";
+                  ...
+              - pattern-inside: |
+                  import {..., permanentRedirect, ...} from "next/navigation";
+                  ...
+          - pattern-either:
+              - pattern: redirect($URL, ...)
+              - pattern: permanentRedirect($URL, ...)
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern: NextResponse.redirect($URL, ...)
+          - focus-metavariable: $URL
+    metadata:
+      flawx-check-id: FX-JS-007
+      flawx-profile: S
+      flawx-category: other
+      flawx-severity: medium
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: MEDIUM
+      remediation: >-
+        Only redirect to known destinations: map a user-supplied key to an allow-listed URL, or
+        accept only relative paths that start with a single `/` (reject `//` and `/\`). If an
+        absolute URL is needed, parse it with `new URL()` and check the hostname against an
+        allow-list.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
+        - https://cwe.mitre.org/data/definitions/601.html

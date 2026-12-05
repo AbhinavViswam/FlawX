@@ -14,8 +14,8 @@ shared files can be done in parallel by different agents.
 | FX-003 | Config: load `flawx.yml` (format = flawx.example.yml) + CLI overrides + env var expansion; validation errors are readable | FX-002 | config.py, tests | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-004 | Runner base + ToolResolver (PATH → Docker image → skip), timeouts, `host.docker.internal` rewrite, `UnitResult`; `flawx doctor` lists tool availability | FX-002 | runners/base.py, cli.py (doctor only), tests | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-005 | Safety guard: classify target (loopback/private/public), owned_domains + `--i-own-this`, request caps | FX-003 | core/safety.py, tests | done | Claude (Opus 5.5) 2026-12-04 |
-| FX-006 | ToolResolver: detect the tool version (`<bin> version`) and skip binaries outside the supported range, with a coverage note; show versions in `flawx doctor` | FX-004 | runners/base.py, cli.py (doctor only), tests | todo | |
-| FX-007 | `run_command` timeout: kill the whole process tree on Windows (e.g. `.bat` wrappers or tools that spawn children), not just the direct child; and keep secrets out of `docker run -e` argv (use `--env-file` in a temp file) | FX-004 | runners/base.py, tests | todo | |
+| FX-006 | ToolResolver: detect the tool version (`<bin> version`) and skip binaries outside the supported range, with a coverage note; show versions in `flawx doctor` | FX-004 | runners/base.py, cli.py (doctor only), tests | done | Claude (Opus 5.5) 2026-12-05 |
+| FX-007 | `run_command` timeout: kill the whole process tree on Windows (e.g. `.bat` wrappers or tools that spawn children), not just the direct child; and keep secrets out of `docker run -e` argv (use `--env-file` in a temp file) | FX-004 | runners/base.py, tests | done | Claude (Opus 5.5) 2026-12-05 |
 
 **Acceptance criteria**
 - FX-001: `flawx version` prints the version; `pytest`, `ruff check` and `mypy` all pass.
@@ -38,12 +38,12 @@ shared files can be done in parallel by different agents.
 | FX-018 | HTML report (single file, no external assets, works offline) incl. coverage + "not covered" section | FX-015 | report/html.py, report/templates/**, tests | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-019 | Demo app `demo/vulnerable-express` with ≥1 instance of each Q-profile check + `expected-findings.json` | — | demo/** | done | Claude (Opus 5.5) 2026-12-04 |
 | FX-020 | `flawx scan <path>` end-to-end wiring + rich terminal summary + exit codes (`fail_on`) | FX-010..FX-018 | cli.py, tests/integration | done | Claude (Opus 5.5) 2026-12-04 |
-| FX-021 | Native project hygiene checks: FX-DEP-004, FX-DEP-005, FX-SEC-003, FX-NX-003 | FX-014 | checks/code/project_hygiene.py, tests | todo | |
-| FX-022 | Rule pack second batch: remaining S-profile FX-JS/FX-NX rules | FX-013 | rules/opengrep/** | todo | |
-| FX-023 | Validate SARIF output against the official 2.1.0 JSON schema in unit tests: vendor the schema in `tests/fixtures/sarif/` (check its license first) and add `jsonschema` as a dev dependency | FX-017 | tests/fixtures/sarif/**, tests/unit/test_report_json_sarif.py, pyproject.toml (dev deps) | todo | |
-| FX-024 | Ship `rules/opengrep/` inside the wheel (e.g. hatch `force-include` to `flawx/rules/opengrep`) and make `runners/opengrep.default_rules_dir()` find it when FlawX is pip-installed, not only from the source tree | FX-012 | pyproject.toml, runners/opengrep.py, tests | todo | |
-| FX-025 | Quick profile runs only high-confidence Opengrep rules (PLAN.md section 5), e.g. by filtering rule files on `metadata.confidence` into a temp config dir or a separate `quick` rule set | FX-014 | runners/opengrep.py, core/orchestrator.py (opengrep unit only), tests | todo | |
-| FX-026 | Gitleaks history scan when the target is a subfolder of a repo (`--log-opts -- <relpath>` + strip the prefix) and via Docker (git `safe.directory`) | FX-010 | runners/gitleaks.py, tests | todo | |
+| FX-021 | Native project hygiene checks: FX-DEP-004, FX-DEP-005, FX-SEC-003, FX-NX-003 | FX-014 | checks/code/project_hygiene.py, tests | done | Claude (Opus 5.5) 2026-12-04 |
+| FX-022 | Rule pack second batch: remaining S-profile FX-JS/FX-NX rules | FX-013 | rules/opengrep/** | done | Claude (Opus 5.5) 2026-12-05 |
+| FX-023 | Validate SARIF output against the official 2.1.0 JSON schema in unit tests: vendor the schema in `tests/fixtures/sarif/` (check its license first) and add `jsonschema` as a dev dependency | FX-017 | tests/fixtures/sarif/**, tests/unit/test_report_json_sarif.py, pyproject.toml (dev deps) | done | Claude (Opus 5.5) 2026-12-05 |
+| FX-024 | Ship `rules/opengrep/` inside the wheel (e.g. hatch `force-include` to `flawx/rules/opengrep`) and make `runners/opengrep.default_rules_dir()` find it when FlawX is pip-installed, not only from the source tree | FX-012 | pyproject.toml, runners/opengrep.py, tests | done | Claude (Opus 5.5) 2026-12-05 |
+| FX-025 | Quick profile runs only high-confidence Opengrep rules (PLAN.md section 5), e.g. by filtering rule files on `metadata.confidence` into a temp config dir or a separate `quick` rule set | FX-014 | runners/opengrep.py, core/orchestrator.py (opengrep unit only), tests | done | Claude (Opus 5.5) 2026-12-05 |
+| FX-026 | Gitleaks history scan when the target is a subfolder of a repo (`--log-opts -- <relpath>` + strip the prefix) and via Docker (git `safe.directory`) | FX-010 | runners/gitleaks.py, tests | done | Claude (Opus 5.5) 2026-12-05 |
 | FX-027 | **Priority.** Redact secrets in Opengrep evidence: FX-JS-032 (and any `secrets`-category rule) stores the matched line with the secret in clear text (found by FX-020's integration test). Mask string literals with `core/redact.mask` before fingerprinting; update the demo's FX-JS-032 snippets/test and assert the absence in `tests/integration/test_scan_demo.py` | FX-012, FX-010 | parsers/opengrep.py, demo/vulnerable-express/expected-findings.json, tests | done | Claude (Opus 5.5) 2026-12-04 |
 
 **Acceptance criteria (M1 overall):** `flawx scan demo/vulnerable-express` finds every entry in
@@ -61,16 +61,16 @@ shared files can be done in parallel by different agents.
 ## M3: URL scan (v0.3)
 | ID | Task | Deps | Status |
 |---|---|---|---|
-| FX-040 | Check base/registry + headers + CSP quality (FX-WEB-001..004, 012) | FX-014 | todo |
-| FX-041 | Cookies (FX-WEB-005) | FX-040 | todo |
-| FX-042 | TLS + HTTPS redirect (FX-WEB-002, 006, 007) | FX-040 | todo |
-| FX-043 | CORS probes (FX-WEB-008) | FX-040 | todo |
-| FX-044 | Exposed files, source maps, dir listing, verbose errors, methods (FX-WEB-009..011, 013, 014) | FX-040 | todo |
-| FX-045 | DNS/email (FX-WEB-021, 022, 024) | FX-040 | todo |
+| FX-040 | Check base/registry + headers + CSP quality (FX-WEB-001..004, 012) | FX-014 | done (Claude (Opus 5.5) 2026-12-05) |
+| FX-041 | Cookies (FX-WEB-005) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
+| FX-042 | TLS + HTTPS redirect (FX-WEB-002, 006, 007) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
+| FX-043 | CORS probes (FX-WEB-008) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
+| FX-044 | Exposed files, source maps, dir listing, verbose errors, methods (FX-WEB-009..011, 013, 014) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
+| FX-045 | DNS/email (FX-WEB-021, 022, 024) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-046 | Nuclei adapter, curated safe template list (FX-WEB-023, 025) | FX-004 | todo |
 | FX-047 | ZAP baseline adapter (FX-WEB-026) | FX-004 | todo |
-| FX-048 | Client bundle analysis: secrets, internal URLs, outdated libs, SRI, mixed content (FX-WEB-017..020, FX-SEC-004) | FX-040 | todo |
-| FX-049 | GraphQL introspection + Swagger exposure (FX-WEB-015, 016) | FX-040 | todo |
+| FX-048 | Client bundle analysis: secrets, internal URLs, outdated libs, SRI, mixed content (FX-WEB-017..020, FX-SEC-004) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
+| FX-049 | GraphQL introspection + Swagger exposure (FX-WEB-015, 016) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-039 | `flawx scan --url` end-to-end + demo app served locally in integration test | FX-040..FX-049 | todo |
 
 ## M4: CI & distribution (v0.4)

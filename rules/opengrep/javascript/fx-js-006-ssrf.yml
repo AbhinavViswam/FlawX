@@ -1,0 +1,87 @@
+rules:
+  - id: fx-js-006-ssrf
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      An outgoing HTTP request uses a URL taken from request data. An attacker can make the server
+      call internal services, cloud metadata endpoints (169.254.169.254) or other hosts on their
+      behalf (server-side request forgery).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.body
+          - pattern: req.query
+          - pattern: req.params
+          - pattern: request.body
+          - pattern: request.query
+          - pattern: request.params
+          - pattern: ctx.request.body
+          - pattern: ctx.query
+          - pattern: ctx.params
+    pattern-sanitizers:
+      # A fixed scheme + host prefix: user input only controls the path, not the target host.
+      - patterns:
+          - pattern: '"$PREFIX" + $X'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^https?://[^/?#]+[/?#]
+      - patterns:
+          - pattern: '`$PREFIX${$X}`'
+          - metavariable-regex:
+              metavariable: $PREFIX
+              regex: ^https?://[^/?#$]+[/?#]
+      - pattern: encodeURIComponent(...)
+      - patterns:
+          - pattern-inside: |
+              if (<... $ALLOW.includes($X) ...>) { ... }
+          - pattern: $X
+      - patterns:
+          - pattern-inside: |
+              if (<... !$ALLOW.includes($X) ...>) { ... }
+              ...
+          - pattern: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($URL, ...)
+              - pattern: axios($URL, ...)
+              - pattern: got($URL, ...)
+              - pattern: needle($METHOD, $URL, ...)
+              - pattern: superagent.$VERB($URL, ...)
+              - pattern: $LIB.$VERB($URL, ...)
+          - metavariable-regex:
+              metavariable: $LIB
+              regex: ^(axios|got|needle|http|https|superagent|request|ky|undici)$
+          - metavariable-regex:
+              metavariable: $VERB
+              regex: ^(get|post|put|patch|delete|del|head|options|request)$
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($URL, ...)
+              - pattern: axios($URL, ...)
+              - pattern: got($URL, ...)
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: 'axios({..., url: $URL, ...})'
+              - pattern: 'axios.request({..., url: $URL, ...})'
+              - pattern: 'got({..., url: $URL, ...})'
+          - focus-metavariable: $URL
+    metadata:
+      flawx-check-id: FX-JS-006
+      flawx-profile: S
+      flawx-category: ssrf
+      flawx-severity: high
+      cwe: ["CWE-918: Server-Side Request Forgery (SSRF)"]
+      owasp: ["A10:2021 - Server-Side Request Forgery (SSRF)"]
+      confidence: MEDIUM
+      remediation: >-
+        Do not let users choose the target URL. Keep a fixed base URL and only put encoded user
+        values in the path or query, or check the parsed hostname against an allow-list. Block
+        private, loopback and link-local addresses (resolve DNS first), disable redirects, and set
+        timeouts.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
+        - https://owasp.org/Top10/A10_2021-Server-Side_Request_Forgery_%28SSRF%29/
+        - https://cwe.mitre.org/data/definitions/918.html

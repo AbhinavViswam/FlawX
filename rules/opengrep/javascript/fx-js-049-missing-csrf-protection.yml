@@ -1,0 +1,124 @@
+rules:
+  - id: fx-js-049-missing-csrf-protection
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      This Express app uses cookie-based sessions and defines a state-changing route
+      (POST/PUT/PATCH/DELETE), but no CSRF protection (CSRF token middleware or a `sameSite`
+      strict/lax session cookie) was found in this file. A malicious site could make a logged-in
+      user's browser send this request.
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              $S = require("express-session");
+              ...
+          - pattern-inside: |
+              $S = require("cookie-session");
+              ...
+          - pattern-inside: |
+              $S = require("cookie-parser");
+              ...
+          - pattern-inside: |
+              import $S from "express-session";
+              ...
+          - pattern-inside: |
+              import $S from "cookie-session";
+              ...
+          - pattern-inside: |
+              import $S from "cookie-parser";
+              ...
+      - pattern-either:
+          - pattern: '$APP.$METHOD($PATH, ..., function ($REQ, $RES, ...) { ... })'
+          - pattern: '$APP.$METHOD($PATH, ..., ($REQ, $RES, ...) => { ... })'
+          - pattern: '$APP.$METHOD($PATH, ..., async function ($REQ, $RES, ...) { ... })'
+          - pattern: '$APP.$METHOD($PATH, ..., async ($REQ, $RES, ...) => { ... })'
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(post|put|patch|delete)$
+      - metavariable-regex:
+          metavariable: $APP
+          regex: ^(app|server|api|router|\w+Router|\w+Routes)$
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: ^["'`/]
+      # No CSRF middleware anywhere in the file.
+      - pattern-not-inside: |
+          $C = require("csurf");
+          ...
+      - pattern-not-inside: |
+          $C = require("@dr.pogodin/csurf");
+          ...
+      - pattern-not-inside: |
+          $C = require("csrf");
+          ...
+      - pattern-not-inside: |
+          $C = require("csrf-csrf");
+          ...
+      - pattern-not-inside: |
+          $C = require("csrf-sync");
+          ...
+      - pattern-not-inside: |
+          $C = require("tiny-csrf");
+          ...
+      - pattern-not-inside: |
+          $C = require("lusca");
+          ...
+      - pattern-not-inside: |
+          import $C from "csurf";
+          ...
+      - pattern-not-inside: |
+          import $C from "csrf-csrf";
+          ...
+      - pattern-not-inside: |
+          import $C from "csrf-sync";
+          ...
+      - pattern-not-inside: |
+          import $C from "tiny-csrf";
+          ...
+      - pattern-not-inside: |
+          import $C from "lusca";
+          ...
+      - pattern-not-inside: |
+          import { $C } from "csrf-csrf";
+          ...
+      - pattern-not-inside: |
+          import { $C } from "csrf-sync";
+          ...
+      - pattern-not-inside: |
+          $C = doubleCsrf(...);
+          ...
+      # A SameSite=Strict/Lax session cookie blocks most cross-site POSTs.
+      - pattern-not-inside: |
+          $APP2.use($SESS({..., cookie: {..., sameSite: "strict", ...}, ...}));
+          ...
+      - pattern-not-inside: |
+          $APP2.use($SESS({..., sameSite: "strict", ...}));
+          ...
+      - pattern-not-inside: |
+          $APP2.use($SESS({..., cookie: {..., sameSite: "lax", ...}, ...}));
+          ...
+      - pattern-not-inside: |
+          $APP2.use($SESS({..., sameSite: "lax", ...}));
+          ...
+      - pattern-not-inside: |
+          $APP2.use($SESS({..., cookie: {..., sameSite: true, ...}, ...}));
+          ...
+      - pattern-not-inside: |
+          $APP2.use($SESS({..., sameSite: true, ...}));
+          ...
+    metadata:
+      flawx-check-id: FX-JS-049
+      flawx-profile: S
+      flawx-category: session
+      flawx-severity: medium
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: LOW
+      remediation: >-
+        Protect state-changing routes against CSRF: set the session cookie to
+        `sameSite: "strict"` (or `"lax"`) and add a CSRF token check, e.g. `csrf-csrf`
+        (`doubleCsrf`) or `csrf-sync`, applied to all POST/PUT/PATCH/DELETE routes. If the API uses
+        only `Authorization` headers (no cookies), you can ignore this finding.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+        - https://expressjs.com/en/advanced/best-practice-security.html

@@ -1,0 +1,85 @@
+rules:
+  - id: fx-js-012-prototype-pollution
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Request data reaches a deep merge (lodash merge/mergeWith/defaultsDeep), a path-based
+      setter (lodash set/setWith) or a nested `obj[key][prop] = value` write. An attacker can send
+      `__proto__` or `constructor.prototype` keys to modify Object.prototype (prototype pollution),
+      which can bypass checks or lead to denial of service or code execution.
+    # Not flagged on purpose: `Object.assign(target, req.body)` (shallow copy: `__proto__` only
+    # replaces target's own prototype, it does not pollute Object.prototype) and single-level
+    # `obj[key] = value` (same reason). Both would mostly be noise.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.body
+          - pattern: req.query
+          - pattern: req.params
+          - pattern: request.body
+          - pattern: request.query
+          - pattern: request.params
+          - pattern: ctx.request.body
+          - pattern: ctx.query
+          - pattern: ctx.params
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: parseInt(...)
+          - pattern: Number(...)
+          - pattern: String(...)
+    pattern-sinks:
+      # Deep merge of request data.
+      - patterns:
+          - pattern-either:
+              - pattern: $L.$FN(..., $ARG, ...)
+              - pattern: $FN(..., $ARG, ...)
+          - metavariable-regex:
+              metavariable: $FN
+              regex: ^(merge|mergeWith|defaultsDeep|mergeDeep|deepMerge|deepmerge|extendDeep)$
+          - pattern-not: $L.$FN($ARG)
+          - pattern-not: $FN($ARG)
+          - focus-metavariable: $ARG
+      # Path-based setter with a user-controlled path: _.set(obj, req.body.path, value)
+      - patterns:
+          - pattern-either:
+              - pattern: $L.set($OBJ, $PATH, $VAL, ...)
+              - pattern: $L.setWith($OBJ, $PATH, $VAL, ...)
+              - pattern: set($OBJ, $PATH, $VAL, ...)
+              - pattern: setWith($OBJ, $PATH, $VAL, ...)
+              - pattern: dotProp.set($OBJ, $PATH, $VAL)
+              - pattern: objectPath.set($OBJ, $PATH, $VAL)
+          - focus-metavariable: $PATH
+      # Nested computed write: obj[key][prop] = value (key "__proto__" -> Object.prototype).
+      - patterns:
+          - pattern-either:
+              - pattern: $OBJ[$KEY][$PROP] = $VAL
+              - pattern: $OBJ[$KEY].$PROP = $VAL
+          - pattern-not-inside: |
+              if (<... "__proto__" ...>) { ... }
+              ...
+          - pattern-not-inside: |
+              if (<... "__proto__" ...>) $STMT;
+              ...
+          - pattern-not-inside: |
+              if (<... $X.hasOwnProperty(...) ...>) { ... }
+          - pattern-not-inside: |
+              if (<... Object.hasOwn(...) ...>) { ... }
+          - pattern-not-inside: |
+              if (<... Object.prototype.hasOwnProperty.call(...) ...>) { ... }
+          - focus-metavariable: $KEY
+    metadata:
+      flawx-check-id: FX-JS-012
+      flawx-profile: S
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-1321: Improperly Controlled Modification of Object Prototype Attributes ('Prototype Pollution')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Do not deep-merge or path-set raw request data. Validate the body against a schema
+        (zod, joi, ajv) and copy only the known fields. If you must use dynamic keys, reject
+        `__proto__`, `constructor` and `prototype`, use `Object.create(null)` or a `Map` for
+        lookup tables, and keep lodash up to date (>= 4.17.21).
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html
+        - https://portswigger.net/web-security/prototype-pollution

@@ -1,0 +1,51 @@
+rules:
+  - id: fx-js-042-x-powered-by-enabled
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      This Express app keeps the default `X-Powered-By: Express` response header (it is not
+      disabled and helmet is not used in this file). The header tells attackers which framework
+      you run. This is a file-level heuristic.
+    patterns:
+      - pattern-either:
+          - pattern: $APP = express()
+          - pattern: $APP = require("express")()
+      - pattern-not-inside: |
+          $APP = express();
+          ...
+          $APP.disable("x-powered-by");
+      - pattern-not-inside: |
+          $APP = require("express")();
+          ...
+          $APP.disable("x-powered-by");
+      - pattern-not-inside: |
+          $APP = express();
+          ...
+          $APP.set("x-powered-by", false);
+      - pattern-not-inside: |
+          $APP = require("express")();
+          ...
+          $APP.set("x-powered-by", false);
+      # helmet removes the header (hidePoweredBy / xPoweredBy).
+      - pattern-not-inside: |
+          $APP = express();
+          ...
+          <... helmet ...>;
+      - pattern-not-inside: |
+          $APP = require("express")();
+          ...
+          <... helmet ...>;
+    metadata:
+      flawx-check-id: FX-JS-042
+      flawx-profile: S
+      flawx-category: info-disclosure
+      flawx-severity: info
+      cwe: ["CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: LOW
+      remediation: >-
+        Call `app.disable("x-powered-by")` right after creating the app, or use helmet
+        (`app.use(helmet())`), which removes the header.
+      references:
+        - https://expressjs.com/en/advanced/best-practice-security.html#reduce-fingerprinting
+        - https://helmetjs.github.io/

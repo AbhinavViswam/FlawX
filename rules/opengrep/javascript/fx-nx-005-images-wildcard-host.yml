@@ -1,0 +1,36 @@
+rules:
+  - id: fx-nx-005-images-wildcard-host
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      The Next.js image optimizer is allowed to fetch images from any host (`hostname: '**'` or
+      `domains: ['*']`). Anyone can make your server download and process arbitrary URLs, which
+      enables SSRF-style abuse and heavy resource usage on your bill.
+    pattern-either:
+      - patterns:
+          - pattern-inside: '{..., remotePatterns: [...], ...}'
+          - pattern: '{..., hostname: $HOST, ...}'
+          - metavariable-regex:
+              metavariable: $HOST
+              regex: ^["'`]\*+(\.\*+)*["'`]$
+      - patterns:
+          - pattern-inside: '{..., images: {..., domains: [...], ...}, ...}'
+          - pattern: '[..., $HOST, ...]'
+          - metavariable-regex:
+              metavariable: $HOST
+              regex: ^["'`]\*+(\.\*+)*["'`]$
+    metadata:
+      flawx-check-id: FX-NX-005
+      flawx-profile: S
+      flawx-category: ssrf
+      flawx-severity: medium
+      cwe: ["CWE-918: Server-Side Request Forgery (SSRF)"]
+      owasp: ["A10:2021 - Server-Side Request Forgery (SSRF)"]
+      confidence: HIGH
+      remediation: >-
+        List only the exact hosts you serve images from, e.g.
+        `images: { remotePatterns: [{ protocol: "https", hostname: "cdn.example.com", pathname: "/images/**" }] }`.
+        Replace the deprecated `images.domains` with specific `remotePatterns`.
+      references:
+        - https://nextjs.org/docs/app/api-reference/components/image#remotepatterns
+        - https://nextjs.org/docs/messages/next-image-unconfigured-host

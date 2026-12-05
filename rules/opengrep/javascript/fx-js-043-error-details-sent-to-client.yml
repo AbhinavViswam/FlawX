@@ -1,0 +1,81 @@
+rules:
+  - id: fx-js-043-error-details-sent-to-client
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A stack trace or a whole error object is sent in the HTTP response. Stack traces and
+      database/driver errors reveal file paths, library versions, SQL queries and internal
+      logic that help an attacker plan further attacks.
+    # Decision: `err.message` alone is NOT flagged. It is often an intentional, user-facing
+    # message (validation errors), so flagging it would be mostly noise. Only `.stack` and whole
+    # error objects (which serialise enumerable fields such as `sql`, `sqlMessage`, `detail`,
+    # `code`, `errno`) are reported.
+    patterns:
+      - pattern-either:
+          # 1) A stack trace anywhere in the response body.
+          - patterns:
+              - pattern-either:
+                  - pattern: $RES.$SEND(<... $X.stack ...>, ...)
+                  - pattern: $RES.status($C).$SEND(<... $X.stack ...>, ...)
+                  - pattern: $CTX.body = <... $X.stack ...>
+              # Stack only included outside production: { stack: isProd ? undefined : err.stack }
+              - pattern-not: '$RES.$SEND(<... <... process.env.NODE_ENV ...> ? $A : $B ...>, ...)'
+              - pattern-not: '$RES.status($C).$SEND(<... <... process.env.NODE_ENV ...> ? $A : $B ...>, ...)'
+              - pattern-not: '$RES.$SEND(<... <... $APP.get("env") ...> ? $A : $B ...>, ...)'
+              - pattern-not: '$RES.status($C).$SEND(<... <... $APP.get("env") ...> ? $A : $B ...>, ...)'
+              - metavariable-regex:
+                  metavariable: $SEND
+                  regex: ^(send|json|jsonp|end|write)$
+          # 2) A whole error object sent from a catch block, an error-handling middleware or an
+          #    error-first callback.
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      try { ... } catch ($ERR) { ... }
+                  - pattern-inside: $P.catch(($ERR) => $BODY)
+                  - pattern-inside: $P.catch(function ($ERR) { ... })
+                  - pattern-inside: function $F($ERR, $REQ, $RESP, $NEXT) { ... }
+                  - pattern-inside: function ($ERR, $REQ, $RESP, $NEXT) { ... }
+                  - pattern-inside: ($ERR, $REQ, $RESP, $NEXT) => $BODY
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: function $F($ERR, ...) { ... }
+                          - pattern-inside: function ($ERR, ...) { ... }
+                          - pattern-inside: ($ERR, ...) => $BODY
+                      - metavariable-regex:
+                          metavariable: $ERR
+                          regex: ^(err|error|ex|exc|exception|[A-Za-z_]\w*(Err|Error))$
+              - pattern-either:
+                  - pattern: $RES.$SEND($ERR)
+                  - pattern: $RES.status($C).$SEND($ERR)
+                  - pattern: '$RES.$SEND({..., $K: $ERR, ...})'
+                  - pattern: '$RES.status($C).$SEND({..., $K: $ERR, ...})'
+                  - pattern: $CTX.body = $ERR
+              - metavariable-regex:
+                  metavariable: $SEND
+                  regex: ^(send|json|jsonp)$
+      - metavariable-regex:
+          metavariable: $RES
+          regex: ^(res|response|reply)$
+      # Only in development: if (process.env.NODE_ENV !== "production") / app.get("env")
+      - pattern-not-inside: |
+          if (<... process.env.NODE_ENV ...>) { ... }
+      - pattern-not-inside: |
+          if (<... process.env.NODE_ENV ...>) { ... } else { ... }
+      - pattern-not-inside: |
+          if (<... $APP.get("env") ...>) { ... }
+    metadata:
+      flawx-check-id: FX-JS-043
+      flawx-profile: S
+      flawx-category: info-disclosure
+      flawx-severity: medium
+      cwe: ["CWE-209: Generation of Error Message Containing Sensitive Information"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: MEDIUM
+      remediation: >-
+        Log the full error on the server (`logger.error(err)`) and send the client a generic
+        message and an id, e.g. `res.status(500).json({ error: "Internal server error", id })`.
+        Only include stack traces when `NODE_ENV` is not "production".
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html
+        - https://expressjs.com/en/guide/error-handling.html

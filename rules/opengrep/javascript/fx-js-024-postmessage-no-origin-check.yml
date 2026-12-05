@@ -1,0 +1,78 @@
+rules:
+  - id: fx-js-024-postmessage-no-origin-check
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A `message` event listener on window handles postMessage data without ever reading
+      `event.origin`. Any website that can open or frame this page can send it messages, which
+      may trigger actions or inject data (missing origin check).
+    patterns:
+      - pattern-either:
+          # Inline handler, or a handler stored in a variable: const onMsg = (e) => {...}
+          - patterns:
+              - pattern-either:
+                  - pattern: window.addEventListener("message", $HANDLER, ...)
+                  - pattern: window.onmessage = $HANDLER
+                  - patterns:
+                      - pattern-either:
+                          - pattern-inside: |
+                              const $FN = $HANDLER;
+                              ...
+                          - pattern-inside: |
+                              let $FN = $HANDLER;
+                              ...
+                          - pattern-inside: |
+                              var $FN = $HANDLER;
+                              ...
+                      - pattern-either:
+                          - pattern: window.addEventListener("message", $FN, ...)
+                          - pattern: window.onmessage = $FN
+              - metavariable-pattern:
+                  metavariable: $HANDLER
+                  patterns:
+                    - pattern-either:
+                        - pattern: function ($E, ...) { ... }
+                        - pattern: ($E, ...) => $BODY
+                    - pattern-not: function ($E, ...) { ... <... $E.origin ...>; ... }
+                    - pattern-not: ($E, ...) => { ... <... $E.origin ...>; ... }
+                    - pattern-not: ($E, ...) => <... $E.origin ...>
+                    - pattern-not: 'function ({..., origin, ...}, ...) { ... }'
+                    - pattern-not: '({..., origin, ...}, ...) => $BODY'
+          # Handler declared as a function (before or after, since declarations are hoisted).
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      function $FN($E, ...) { ... }
+                      ...
+                  - pattern-inside: |
+                      $STMT;
+                      ...
+                      function $FN($E, ...) { ... }
+              - pattern-not-inside: |
+                  function $FN($E, ...) { ... <... $E.origin ...>; ... }
+                  ...
+              - pattern-not-inside: |
+                  $STMT;
+                  ...
+                  function $FN($E, ...) { ... <... $E.origin ...>; ... }
+              - pattern-not-inside: |
+                  function $FN({..., origin, ...}, ...) { ... }
+                  ...
+              - pattern-either:
+                  - pattern: window.addEventListener("message", $FN, ...)
+                  - pattern: window.onmessage = $FN
+    metadata:
+      flawx-check-id: FX-JS-024
+      flawx-profile: S
+      flawx-category: access-control
+      flawx-severity: medium
+      cwe: ["CWE-346: Origin Validation Error"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: MEDIUM
+      remediation: >-
+        At the top of the handler, compare `event.origin` with an allow-list of trusted origins
+        and return early otherwise, e.g. `if (event.origin !== "https://app.example.com") return;`.
+        Also validate the shape of `event.data` before using it.
+      references:
+        - https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage#security_concerns
+        - https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html

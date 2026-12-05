@@ -12,19 +12,29 @@ otherwise the unit is skipped with a coverage note. Tested with Opengrep 2.1.0.
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from flawx.models import CoverageStatus
+import yaml
+
+from flawx.models import CoverageStatus, Profile
 from flawx.parsers.opengrep import parse
 from flawx.runners.base import TOOLS, ToolMode, ToolResolver, UnitResult, run_command
+
+logger = logging.getLogger(__name__)
 
 UNIT_ID = "opengrep"
 TESTED_VERSION = "2.1.0"
 DEFAULT_TIMEOUT_S = 600.0
 RULES_ENV_VAR = "FLAWX_OPENGREP_RULES"
+PROFILE_RULE_LEVELS: dict[Profile, frozenset[str]] = {
+    Profile.QUICK: frozenset({"Q"}),
+    Profile.STANDARD: frozenset({"Q", "S"}),
+    Profile.DEEP: frozenset({"Q", "S", "D"}),
+}
 _OK_EXIT_CODES = {0, 1}  # 1 = findings reported as errors (only with --error)
 _EXIT_MEANING = {
     2: "fatal error",
@@ -36,12 +46,23 @@ _EXIT_MEANING = {
 }
 
 
+PACKAGED_RULES_DIR = Path(__file__).resolve().parents[1] / "rules" / "opengrep"
+SOURCE_RULES_DIR = Path(__file__).resolve().parents[3] / "rules" / "opengrep"
+
+
 def default_rules_dir() -> Path:
-    """`$FLAWX_OPENGREP_RULES` if set, else `rules/opengrep` in the FlawX source tree."""
+    """Where FlawX's rules are (FX-024), first match wins:
+
+    1. `$FLAWX_OPENGREP_RULES`;
+    2. `flawx/rules/opengrep` inside the installed package (wheel `force-include`);
+    3. `rules/opengrep` in the source tree (editable installs and development).
+    """
     override = os.environ.get(RULES_ENV_VAR)
     if override:
         return Path(override)
-    return Path(__file__).resolve().parents[3] / "rules" / "opengrep"
+    if PACKAGED_RULES_DIR.is_dir():
+        return PACKAGED_RULES_DIR
+    return SOURCE_RULES_DIR
 
 
 def find_rule_files(rules_dir: Path) -> list[Path]:
@@ -52,12 +73,43 @@ def find_rule_files(rules_dir: Path) -> list[Path]:
     return sorted(p for p in files if "tests" not in p.relative_to(rules_dir).parts)
 
 
-def build_argv(executable: str, rules_dir: Path, exclude: Sequence[str] = ()) -> list[str]:
-    argv = [executable, "scan", "--config", str(rules_dir.resolve()), "--json", "--quiet"]
+def build_argv(
+    executable: str, rules: Path | Sequence[Path], exclude: Sequence[str] = ()
+) -> list[str]:
+    """`rules` is the rules folder, or a list of rule files (one `--config` each)."""
+    configs = [rules] if isinstance(rules, Path) else list(rules)
+    argv = [executable, "scan"]
+    for config in configs:
+        argv += ["--config", str(config.resolve())]
+    argv += ["--json", "--quiet"]
     for pattern in exclude:
         argv += ["--exclude", pattern]
     argv.append(".")
     return argv
+
+
+def rule_profile(path: Path) -> str:
+    """The `flawx-profile` (Q/S/D) of a rule file; missing or unreadable -> 'S' (not quick)."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        rules = data.get("rules") if isinstance(data, dict) else None
+        levels = [
+            str((rule.get("metadata") or {}).get("flawx-profile", "S")).upper()
+            for rule in rules or []
+            if isinstance(rule, dict)
+        ]
+    except (OSError, yaml.YAMLError) as exc:
+        logger.warning("cannot read rule profile of %s: %s", path, exc)
+        return "S"
+    order = "QSD"
+    known = [lvl for lvl in levels if lvl in order]
+    return min(known, key=order.index) if known else "S"
+
+
+def select_rule_files(rules_dir: Path, profile: Profile) -> list[Path]:
+    """Rule files for a scan profile (ADR-015): quick = Q, standard = Q+S, deep = all."""
+    allowed = PROFILE_RULE_LEVELS[profile]
+    return [p for p in find_rule_files(rules_dir) if rule_profile(p) in allowed]
 
 
 def run(
@@ -65,6 +117,7 @@ def run(
     *,
     exclude: Sequence[str] = (),
     rules_dir: Path | None = None,
+    profile: Profile | None = None,
     timeout: float = DEFAULT_TIMEOUT_S,
     resolver: ToolResolver | None = None,
 ) -> UnitResult:
@@ -86,7 +139,22 @@ def run(
             errors=[f"opengrep target is not a directory: {target}"],
         )
 
-    proc = run_command(build_argv(resolved.executable, rules, exclude), timeout=timeout, cwd=target)
+    selected: Path | list[Path] = rules
+    profile_note = ""
+    if profile is not None:
+        all_files = find_rule_files(rules)
+        chosen = select_rule_files(rules, profile)
+        if not chosen:
+            return UnitResult(
+                status=CoverageStatus.SKIPPED,
+                coverage_note=f"no Opengrep rules for the {profile.value} profile",
+            )
+        if len(chosen) < len(all_files):
+            selected = chosen
+            profile_note = f"; {len(chosen)} of {len(all_files)} rules ({profile.value} profile)"
+    proc = run_command(
+        build_argv(resolved.executable, selected, exclude), timeout=timeout, cwd=target
+    )
     duration = time.monotonic() - started
     if proc.error is not None:
         return UnitResult(
@@ -116,6 +184,7 @@ def run(
     version = parsed.version or "unknown version"
     note = (
         f"opengrep {version}: {parsed.files_scanned} files scanned, {len(parsed.findings)} findings"
+        + profile_note
     )
     if parsed.version and parsed.version != TESTED_VERSION:
         note += f" (tested with {TESTED_VERSION})"

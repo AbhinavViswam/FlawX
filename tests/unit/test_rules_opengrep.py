@@ -92,6 +92,7 @@ def test_rules_opengrep_match_checks_catalogue(path: Path, rule: dict[str, Any])
     assert check_id in catalogue, f"{check_id} is not in docs/CHECKS.md"
     row = catalogue[check_id]
     assert meta.get("flawx-severity", "") == row["severity"]
+    assert meta.get("flawx-profile") == row["profile"], "flawx-profile must match CHECKS.md"
     cwe_numbers = {int(n) for n in re.findall(r"CWE-(\d+)", str(meta["cwe"]))}
     assert int(row["cwe"]) in cwe_numbers
     assert path.stem.startswith(check_id.lower())

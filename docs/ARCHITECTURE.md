@@ -59,6 +59,24 @@ active triage marks `ignored` → `sort_findings` → grade/summary → `Scan` �
 active findings at or above `fail_on`. The CLI (`flawx scan`) and the dashboard both call these;
 neither re-implements the steps. CLI exit codes are in ADR-012.
 
+## Passive web checks (`checks/web/`, FX-040)
+`checks/web/base.py` is the `web-passive` unit (URL targets, all profiles, not gated). `WebClient`:
+a `RequestBudget` per scan (LOCAL_LIMITS for loopback/private, PUBLIC_LIMITS otherwise),
+same-host redirects only (max 5), body cap 2 MB, TLS verified except for local targets, and
+`url.auth` headers/cookies sent. The target page is fetched once (`WebContext.home`) and shared.
+Checks are `@register("name")` functions `(WebContext) -> list[Finding]` in modules that
+`_load_checks()` imports. Each new task (cookies, CORS, exposed files, …) adds a module and one
+import line. Errors in one check are recorded and the others still run.
+Modules (FX-041..049): `headers`, `cookies` (FX-WEB-005), `cors` (008; ≤3 GETs with probe
+Origins), `exposed_files` (009-011, 013, 014; content-validated, soft-404/SPA-safe, `.env` names
+only), `tls` (006, 007; stdlib handshake, injectable `HANDSHAKE`), `dns_email` (021, 022, 024;
+dnspython, injectable `LOOKUP`), `client_bundle` (SEC-004 = credential formats in served JS,
+WEB-019 = internal URLs/__NEXT_DATA__ leaks, 018 outdated libs table, 017 SRI, 020 mixed content)
+and `api_exposure` (015 GraphQL via GET only, 016 Swagger/OpenAPI). S-profile checks gate on
+`ctx.runs("S")`. Checks never send POST/PUT/DELETE. Tests choose their checks with
+`base.run(..., checks=base.module_checks("<module>"))` so the global registry doesn't leak between
+test files. A standard scan of a typical site is about 45-60 requests.
+
 ## Tool resolution (ADR-002)
 `runners/base.py: ToolResolver`
 1. Use the tool binary if it's on PATH and its version is in the supported range.
@@ -75,6 +93,12 @@ neither re-implements the steps. CLI exit codes are in ADR-012.
 | Nuclei | `nuclei` | `projectdiscovery/nuclei` |
 | ZAP | `zap.sh`/`zap.bat` | `zaproxy/zap-stable` |
 | sqlmap | `sqlmap` | (none official; binary or pip only) |
+
+Supported binary versions (FX-006) live in `ToolSpec.min_version`/`max_version` (opengrep >=2.0,<3;
+gitleaks >=8.19,<9; trivy >=0.70,<1). `probe_version` runs `<bin> <version_args>` once per binary
+(cached) and `parse_version` reads the first line. Out of range → the pinned Docker image, else
+skipped with "found X, but FlawX supports …". Unknown version → used, noted "version unknown".
+`flawx doctor` shows the version and supported range.
 
 Pin exact image tags in `runners/<tool>.py` and record them in HANDOFF when they change.
 

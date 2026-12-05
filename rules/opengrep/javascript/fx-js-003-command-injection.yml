@@ -48,6 +48,7 @@ rules:
       - pattern-not: require("child_process").$F("...", ...)
     metadata:
       flawx-check-id: FX-JS-003
+      flawx-profile: Q
       flawx-category: injection
       flawx-severity: critical
       cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]

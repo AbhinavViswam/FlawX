@@ -273,12 +273,16 @@ def run(
 
 def default_units() -> list[Unit]:
     """Every unit FlawX ships. Adapter/check tasks register theirs here."""
+    from flawx.checks.code import project_hygiene
+    from flawx.checks.web import base as web_base
     from flawx.runners import gitleaks, opengrep, trivy
 
     def run_opengrep(ctx: UnitContext) -> UnitResult:
         if ctx.path is None:  # pragma: no cover - PATH units always get a path
             return UnitResult(status=CoverageStatus.FAILED, errors=["no path target"])
-        return opengrep.run(ctx.path, exclude=ctx.config.code.exclude, timeout=ctx.timeout_s)
+        return opengrep.run(
+            ctx.path, exclude=ctx.config.code.exclude, profile=ctx.profile, timeout=ctx.timeout_s
+        )
 
     def run_gitleaks(ctx: UnitContext) -> UnitResult:
         if ctx.path is None:  # pragma: no cover - PATH units always get a path
@@ -307,6 +311,18 @@ def default_units() -> list[Unit]:
             timeout=ctx.timeout_s,
         )
 
+    def run_hygiene(ctx: UnitContext) -> UnitResult:
+        if ctx.path is None:  # pragma: no cover - PATH units always get a path
+            return UnitResult(status=CoverageStatus.FAILED, errors=["no path target"])
+        return project_hygiene.run(
+            ctx.path,
+            exclude=ctx.config.code.exclude,
+            install_scripts=ctx.profile is not Profile.QUICK,
+        )
+
+    def run_web_passive(ctx: UnitContext) -> UnitResult:
+        return web_base.run(ctx.target, ctx.config, profile=ctx.profile)
+
     return [
         Unit(
             id=gitleaks.UNIT_ID,
@@ -329,6 +345,18 @@ def default_units() -> list[Unit]:
             target_kind=TargetKind.PATH,
             scanner="trivy",
             timeout_s=trivy.DEFAULT_TIMEOUT_S,
+        ),
+        Unit(
+            id=project_hygiene.UNIT_ID,
+            run=run_hygiene,
+            target_kind=TargetKind.PATH,
+            timeout_s=120.0,
+        ),
+        Unit(
+            id=web_base.UNIT_ID,
+            run=run_web_passive,
+            target_kind=TargetKind.URL,
+            timeout_s=300.0,
         ),
         Unit(
             id=opengrep.UNIT_ID,

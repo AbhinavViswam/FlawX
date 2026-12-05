@@ -24,3 +24,8 @@ These files are copied into FlawX unmodified and shipped with it, so the dashboa
 | File | Project | Version | License | Source |
 |---|---|---|---|---|
 | `src/flawx/dashboard/static/htmx.min.js` | [htmx](https://github.com/bigskysoftware/htmx) | 2.0.11 | 0BSD (Zero-Clause BSD) | npm `htmx.org@2.0.11`, `package/dist/htmx.min.js`; tarball integrity `sha512-Thx/WtpeOQqSrqBCw/A1cwGJGg4UrVa3+sW0GmrM3p4gJgO89ecH4qtbnyzDDWFvBTqjnIMCgELTNt636dtamA==` |
+
+## Test fixtures (not shipped)
+| File | Source | License | Notes |
+|---|---|---|---|
+| `tests/fixtures/sarif/sarif-2.1.0.json` | OASIS SARIF 2.1.0 JSON schema (`$id` https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json), downloaded from https://json.schemastore.org/sarif-2.1.0.json on 2026-12-05 | OASIS (published standard schema; SchemaStore distributes it under Apache-2.0) | Used only by unit tests to validate FlawX's SARIF output; sha256 `c96eb2d311c37b0a38cbd18c52d79a68f778bbd2d831abed7412d9850740f785` |

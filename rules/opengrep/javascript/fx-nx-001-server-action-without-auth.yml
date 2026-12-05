@@ -1,0 +1,81 @@
+rules:
+  - id: fx-nx-001-server-action-without-auth
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      This Next.js Server Action changes data but never checks who is calling it. Server Actions
+      are public HTTP endpoints: anyone can call them directly, even if the button is only shown to
+      logged-in users.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-inside: |
+                  "use server";
+                  ...
+              - pattern-either:
+                  - pattern: 'export async function $FN(...) { $...BODY }'
+                  - pattern: 'export const $FN = async (...) => { $...BODY }'
+                  - pattern: 'export const $FN = async function (...) { $...BODY }'
+          - pattern: 'async function $FN(...) { "use server"; $...BODY }'
+          - pattern: 'const $FN = async (...) => { "use server"; $...BODY }'
+      - metavariable-pattern:
+          metavariable: $...BODY
+          pattern-either:
+            - patterns:
+                - pattern: $DB.$TABLE.$OP(...)
+                - metavariable-regex:
+                    metavariable: $DB
+                    regex: ^(prisma|db|tx|client|database|this\.prisma)$
+                - metavariable-regex:
+                    metavariable: $OP
+                    regex: ^(create|createMany|createManyAndReturn|update|updateMany|upsert|delete|deleteMany|insertOne|insertMany|updateOne|replaceOne|deleteOne)$
+            - patterns:
+                - pattern: $DB.$OP(...)
+                - metavariable-regex:
+                    metavariable: $DB
+                    regex: ^(db|tx|database)$
+                - metavariable-regex:
+                    metavariable: $OP
+                    regex: ^(insert|update|delete|execute|query|run|exec)$
+            - patterns:
+                - pattern: $MODEL.$OP(...)
+                - metavariable-regex:
+                    metavariable: $MODEL
+                    regex: ^[A-Z]\w*$
+                - metavariable-regex:
+                    metavariable: $OP
+                    regex: ^(create|insertMany|updateOne|updateMany|deleteOne|deleteMany|findByIdAndUpdate|findByIdAndDelete|findOneAndUpdate|findOneAndDelete|findOneAndReplace|replaceOne|destroy|bulkCreate)$
+            - patterns:
+                - pattern: $SB.from(...).$OP(...)
+                - metavariable-regex:
+                    metavariable: $OP
+                    regex: ^(insert|update|upsert|delete)$
+            - patterns:
+                - pattern: 'fetch($URL, {..., method: $METHOD, ...})'
+                - metavariable-regex:
+                    metavariable: $METHOD
+                    regex: (?i)^["'`](post|put|patch|delete)["'`]$
+            - patterns:
+                - pattern: $SQL`...`
+                - metavariable-regex:
+                    metavariable: $SQL
+                    regex: ^(sql|db\.sql)$
+      - metavariable-regex:
+          metavariable: $...BODY
+          regex: (?i)^(?![\s\S]*(\bauth\s*\(|\.auth\.|\bauth\.protect|getauth\s*\(|session|currentuser|getuser\s*\(|requireauth|requireuser|requireadmin|requirerole|isauthenticated|isloggedin|withauth|checkauth|ensureauth|verifytoken|gettoken\s*\(|jwtverify|jwt\.verify|validaterequest|authorize|authorization|cookies\s*\(\s*\)))
+      - focus-metavariable: $FN
+    metadata:
+      flawx-check-id: FX-NX-001
+      flawx-profile: S
+      flawx-category: access-control
+      flawx-severity: high
+      cwe: ["CWE-862: Missing Authorization"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: MEDIUM
+      remediation: >-
+        At the top of every Server Action that changes data, get the current user and stop if they
+        are not allowed, e.g. `const session = await auth(); if (!session?.user) throw new Error("Unauthorized");`,
+        then check that the user owns the record being changed. Do not rely on hiding the form in the UI.
+      references:
+        - https://nextjs.org/docs/app/guides/authentication#authorization
+        - https://nextjs.org/blog/security-nextjs-server-components-actions

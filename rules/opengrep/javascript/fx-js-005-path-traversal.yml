@@ -1,0 +1,82 @@
+rules:
+  - id: fx-js-005-path-traversal
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      A file path built from request data reaches a file-system call or res.sendFile/res.download
+      without a containment check. An attacker can use `../` sequences or absolute paths to read,
+      overwrite or delete files outside the intended folder (path traversal).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: req.body
+          - pattern: req.query
+          - pattern: req.params
+          - pattern: request.body
+          - pattern: request.query
+          - pattern: request.params
+          - pattern: ctx.request.body
+          - pattern: ctx.query
+          - pattern: ctx.params
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: path.basename(...)
+          - pattern: $P.basename(...)
+          - pattern: parseInt(...)
+          - pattern: Number(...)
+          - pattern: sanitizeFilename(...)
+          - pattern: sanitize(...)
+      # Containment check: if (!x.startsWith(ROOT)) { ...return/throw... } ... x
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if (<... !$X.startsWith(...) ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $X.startsWith(...) ...>) { ... }
+              - pattern-inside: |
+                  if (<... $X.includes("..") ...>) { ... }
+                  ...
+              - pattern-inside: |
+                  if (<... $X.indexOf("..") ...>) { ... }
+                  ...
+          - pattern: $X
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $FS.$METHOD($PATH, ...)
+              - pattern: $FS.promises.$METHOD($PATH, ...)
+          - metavariable-regex:
+              metavariable: $FS
+              regex: ^(fs|fsp|fsPromises|fse|fsExtra|promises)$
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(readFile|readFileSync|createReadStream|createWriteStream|writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|rmdir|rmdirSync|readdir|readdirSync|open|openSync|rename|renameSync|copyFile|copyFileSync|remove|removeSync|outputFile|outputFileSync|readJson|readJsonSync)$
+          - focus-metavariable: $PATH
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.sendFile($PATH)
+              - pattern: $RES.sendFile($PATH, $CB)
+              - pattern: $RES.download($PATH, ...)
+          - pattern-not: '$RES.sendFile($PATH, {..., root: $ROOT, ...}, ...)'
+          - metavariable-regex:
+              metavariable: $RES
+              regex: ^(res|response)$
+          - focus-metavariable: $PATH
+    metadata:
+      flawx-check-id: FX-JS-005
+      flawx-profile: S
+      flawx-category: path-traversal
+      flawx-severity: high
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: MEDIUM
+      remediation: >-
+        Do not build file paths from request data. Map user input to known file names (allow-list),
+        or use `path.basename()` on the name, then resolve it with
+        `const full = path.resolve(ROOT, name)` and reject it unless `full.startsWith(ROOT + path.sep)`.
+        For Express, prefer `res.sendFile(name, { root: ROOT })`.
+      references:
+        - https://owasp.org/www-community/attacks/Path_Traversal
+        - https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html
+        - https://cwe.mitre.org/data/definitions/22.html

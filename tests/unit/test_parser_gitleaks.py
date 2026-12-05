@@ -17,7 +17,7 @@ from flawx.core.redact import secret_digest
 from flawx.models import Category, Confidence, CoverageStatus, Severity
 from flawx.parsers.gitleaks import parse
 from flawx.runners import gitleaks as runner
-from flawx.runners.base import ToolMode, ToolResolver
+from flawx.runners.base import ProcessResult, ToolResolver
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "gitleaks"
 REPO = Path(__file__).resolve().parents[2]
@@ -188,24 +188,74 @@ def test_runner_gitleaks_missing_tool_is_skipped(tmp_path: Path) -> None:
     assert "install" in result.coverage_note
 
 
-def test_runner_gitleaks_history_needs_git_root(fake_bin: Path, tmp_path: Path) -> None:
+def test_runner_gitleaks_history_needs_a_repository(fake_bin: Path, tmp_path: Path) -> None:
     make_fake_gitleaks(fake_bin, "history.json", runner.EXIT_LEAKS)
     skipped = runner.run(tmp_path, history=True, resolver=binary_only())
     assert skipped.status is CoverageStatus.SKIPPED
-    assert "not a git repository root" in skipped.coverage_note
+    assert "not in a git repository" in skipped.coverage_note
+
+
+def test_runner_gitleaks_history_of_a_subfolder(fake_bin: Path, tmp_path: Path) -> None:
+    # history.json was recorded from the FlawX repo root, so its paths start with the demo folder.
+    make_fake_gitleaks(fake_bin, "history.json", runner.EXIT_LEAKS)
     (tmp_path / ".git").mkdir()
-    ran = runner.run(tmp_path, history=True, resolver=binary_only())
+    target = tmp_path / "demo" / "vulnerable-express"
+    target.mkdir(parents=True)
+    ran = runner.run(target, history=True, resolver=binary_only())
     assert ran.status is CoverageStatus.RAN
-    assert {f.rule_id for f in ran.findings} == {"FX-SEC-002", "FX-SEC-005"}
+    assert sorted(f.location.path for f in ran.findings) == ["keys/server.key", "src/config.js"]
+    assert "git history of demo/vulnerable-express/" in ran.coverage_note
+    other = tmp_path / "other"
+    other.mkdir()
+    assert runner.run(other, history=True, resolver=binary_only()).findings == []
 
 
-def test_runner_gitleaks_history_via_docker_is_skipped(tmp_path: Path) -> None:
+def test_runner_gitleaks_find_repo_and_log_opts(tmp_path: Path) -> None:
     (tmp_path / ".git").mkdir()
+    (tmp_path / "a" / "b").mkdir(parents=True)
+    assert runner.find_repo(tmp_path) == (tmp_path.resolve(), "")
+    assert runner.find_repo(tmp_path / "a" / "b") == (tmp_path.resolve(), "a/b")
+    assert runner.history_log_opts("a/b") == ["--log-opts", "-- a/b"]
+    assert runner.history_log_opts("") == []
+
+
+def test_runner_gitleaks_rebase_history_paths() -> None:
+    data = json.dumps(
+        [
+            {"File": "web/app/.env", "RuleID": "x"},
+            {"File": "webapp/x.js", "RuleID": "y"},  # same prefix letters, different folder
+            {"File": "other/y.js", "RuleID": "z"},
+            "junk",
+        ]
+    )
+    kept = json.loads(runner.rebase_history_paths(data, "web"))
+    assert kept == [{"File": "app/.env", "RuleID": "x"}]
+    assert runner.rebase_history_paths("{bad", "web") == "{bad"
+    assert runner.rebase_history_paths(data, "") == data
+
+
+def test_runner_gitleaks_history_via_docker_mounts_repo_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    target = tmp_path / "web"
+    target.mkdir()
+    calls: list[dict[str, object]] = []
+
+    def fake_docker(docker: str, image: str, args: list[str], **kw: object) -> ProcessResult:
+        calls.append({"image": image, "args": args, **kw})
+        return ProcessResult(argv=[], returncode=0, stdout="[]", stderr="", duration_s=0.0)
+
+    monkeypatch.setattr(runner, "run_docker", fake_docker)
     resolver = ToolResolver(which=lambda n: "/usr/bin/docker" if n == "docker" else None)
-    assert resolver.resolve(runner.SPEC).mode is ToolMode.DOCKER
-    result = runner.run(tmp_path, history=True, resolver=resolver)
-    assert result.status is CoverageStatus.SKIPPED
-    assert "Docker" in result.coverage_note
+    result = runner.run(target, history=True, resolver=resolver)
+    assert result.status is CoverageStatus.RAN
+    (call,) = calls
+    assert call["image"] == "zricethezav/gitleaks:v8.30.1"
+    assert call["args"][:2] == ["git", "."] and call["args"][-2:] == ["--log-opts", "-- web"]
+    mounts = call["mounts"]
+    assert mounts[0].host == tmp_path.resolve() and mounts[0].read_only  # type: ignore[index]
+    assert call["env"] == runner.DOCKER_GIT_SAFE_ENV
 
 
 def test_runner_gitleaks_target_must_be_directory(tmp_path: Path) -> None:

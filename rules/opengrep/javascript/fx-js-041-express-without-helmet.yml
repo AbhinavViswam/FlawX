@@ -1,0 +1,44 @@
+rules:
+  - id: fx-js-041-express-without-helmet
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      This Express app is created without the helmet middleware in the same file, so common
+      security headers (Content-Security-Policy, X-Content-Type-Options, frame protection, HSTS)
+      are probably not set. This is a file-level heuristic: ignore it if headers are set elsewhere.
+    patterns:
+      - pattern-either:
+          - pattern: $APP = express()
+          - pattern: $APP = require("express")()
+      - pattern-not-inside: |
+          $APP = express();
+          ...
+          $APP.use(..., <... helmet ...>, ...);
+      - pattern-not-inside: |
+          $APP = require("express")();
+          ...
+          $APP.use(..., <... helmet ...>, ...);
+      # helmet called anywhere after the app is created (e.g. collected in a middleware array).
+      - pattern-not-inside: |
+          $APP = express();
+          ...
+          <... helmet(...) ...>;
+      - pattern-not-inside: |
+          $APP = require("express")();
+          ...
+          <... helmet(...) ...>;
+    metadata:
+      flawx-check-id: FX-JS-041
+      flawx-profile: S
+      flawx-category: headers
+      flawx-severity: low
+      cwe: ["CWE-693: Protection Mechanism Failure"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: LOW
+      remediation: >-
+        Install helmet (`npm install helmet`) and add `app.use(helmet())` right after creating the
+        app, before your routes. Tune its options (for example the Content-Security-Policy) to
+        what your app needs.
+      references:
+        - https://helmetjs.github.io/
+        - https://expressjs.com/en/advanced/best-practice-security.html#use-helmet

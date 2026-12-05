@@ -12,6 +12,7 @@ rules:
       - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
     metadata:
       flawx-check-id: FX-JS-046
+      flawx-profile: Q
       flawx-category: tls
       flawx-severity: high
       cwe: ["CWE-295: Improper Certificate Validation"]

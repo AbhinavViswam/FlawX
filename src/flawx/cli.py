@@ -315,6 +315,8 @@ def doctor() -> None:
     table = Table(title="External tools")
     table.add_column("Tool")
     table.add_column("Status")
+    table.add_column("Version")
+    table.add_column("Supported")
     table.add_column("Details", overflow="fold")
     styles = {ToolMode.BINARY: "green", ToolMode.DOCKER: "cyan", ToolMode.MISSING: "red"}
     missing = 0
@@ -322,6 +324,8 @@ def doctor() -> None:
         resolved = resolver.resolve(spec)
         if resolved.mode is ToolMode.BINARY:
             details = resolved.executable or ""
+            if resolved.note:
+                details += f" ({resolved.note})"
         elif resolved.mode is ToolMode.DOCKER:
             details = f"via Docker image {resolved.image}"
             if resolved.note:
@@ -330,7 +334,13 @@ def doctor() -> None:
             missing += 1
             details = resolved.note
         style = styles[resolved.mode]
-        table.add_row(spec.name, f"[{style}]{resolved.mode.value}[/{style}]", details)
+        table.add_row(
+            spec.name,
+            f"[{style}]{resolved.mode.value}[/{style}]",
+            resolved.version or ("-" if resolved.mode is not ToolMode.BINARY else "?"),
+            spec.version_range if spec.version_args else "-",
+            details,
+        )
     console.print(table)
     if missing:
         console.print(f"{missing} tool(s) missing: scans skip them and say so in the report.")

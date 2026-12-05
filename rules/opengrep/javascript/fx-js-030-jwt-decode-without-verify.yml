@@ -49,6 +49,7 @@ rules:
           }
     metadata:
       flawx-check-id: FX-JS-030
+      flawx-profile: Q
       flawx-category: auth
       flawx-severity: critical
       cwe: ["CWE-347: Improper Verification of Cryptographic Signature"]

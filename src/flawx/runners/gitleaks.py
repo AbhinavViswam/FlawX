@@ -17,6 +17,7 @@ redacted by `parsers/gitleaks.py` and never stored. Tested with Gitleaks 8.30.1.
 from __future__ import annotations
 
 import dataclasses
+import json
 import re
 import tempfile
 import time
@@ -48,6 +49,12 @@ EXIT_NO_LEAKS = 0
 EXIT_LEAKS = 2  # we pass --exit-code 2; Gitleaks uses 1 for errors
 _CONTAINER_SRC = "/src"
 _CONTAINER_CFG = "/flawx-config"
+# The mounted repository is owned by another user inside the container; let git read it anyway.
+DOCKER_GIT_SAFE_ENV = {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "safe.directory",
+    "GIT_CONFIG_VALUE_0": "*",
+}
 
 SPEC = dataclasses.replace(TOOLS[UNIT_ID], image_tag=IMAGE_TAG)
 
@@ -99,6 +106,42 @@ def is_git_root(path: Path) -> bool:
     return (path / ".git").exists()
 
 
+def find_repo(target: Path) -> tuple[Path, str] | None:
+    """(repository root, target path relative to it in posix form) or None if not in a repo."""
+    resolved = target.resolve()
+    for folder in (resolved, *resolved.parents):
+        if (folder / ".git").exists():
+            rel = resolved.relative_to(folder).as_posix()
+            return folder, "" if rel == "." else rel
+    return None
+
+
+def history_log_opts(rel: str) -> list[str]:
+    """Limit `gitleaks git` to a subfolder (git log pathspec)."""
+    return ["--log-opts", f"-- {rel}"] if rel else []
+
+
+def rebase_history_paths(output: str, rel: str) -> str:
+    """Keep records under `rel/` and make their paths relative to the target."""
+    if not rel or not output.strip():
+        return output
+    try:
+        data = json.loads(output)
+    except json.JSONDecodeError:
+        return output  # the parser reports the error
+    if not isinstance(data, list):
+        return output
+    prefix = rel.rstrip("/") + "/"
+    kept = []
+    for record in data:
+        if not isinstance(record, dict):
+            continue
+        path = str(record.get("File", "")).replace("\\", "/")
+        if path.startswith(prefix):
+            kept.append({**record, "File": path[len(prefix) :]})
+    return json.dumps(kept)
+
+
 def run(
     target: Path,
     *,
@@ -114,26 +157,29 @@ def run(
         return UnitResult(
             status=CoverageStatus.FAILED, errors=[f"{label} target is not a directory: {target}"]
         )
-    if history and not is_git_root(target):
-        return UnitResult(
-            status=CoverageStatus.SKIPPED,
-            coverage_note=f"{target.name or target} is not a git repository root; "
-            "history scan skipped",
-        )
+    repo: tuple[Path, str] | None = None
+    if history:
+        repo = find_repo(target)
+        if repo is None:
+            return UnitResult(
+                status=CoverageStatus.SKIPPED,
+                coverage_note=f"{target.name or target} is not in a git repository; "
+                "history scan skipped",
+            )
+        if any(ch.isspace() for ch in repo[1]):
+            return UnitResult(
+                status=CoverageStatus.SKIPPED,
+                coverage_note="history scan of a folder whose path has spaces isn't supported yet",
+            )
     resolved = (resolver or ToolResolver()).resolve(SPEC)
     if resolved.mode is ToolMode.MISSING or resolved.executable is None:
         return UnitResult(status=CoverageStatus.SKIPPED, coverage_note=f"gitleaks {resolved.note}")
-    if history and resolved.mode is ToolMode.DOCKER:
-        return UnitResult(
-            status=CoverageStatus.SKIPPED,
-            coverage_note="git history scan needs the gitleaks binary (Docker not supported yet)",
-        )
 
     has_project_config = (target / PROJECT_CONFIG).is_file()
     subcommand = "git" if history else "dir"
     with tempfile.TemporaryDirectory(prefix="flawx-gitleaks-") as tmp:
         proc = _execute(
-            resolved, target, Path(tmp), subcommand, exclude, has_project_config, timeout
+            resolved, target, Path(tmp), subcommand, exclude, has_project_config, timeout, repo
         )
     duration = time.monotonic() - started
 
@@ -157,9 +203,12 @@ def run(
             duration_s=duration,
         )
 
-    parsed = parse(proc.stdout, history=history)
+    output = rebase_history_paths(proc.stdout, repo[1]) if repo else proc.stdout
+    parsed = parse(output, history=history)
     mode = f" via Docker {resolved.image}" if resolved.mode is ToolMode.DOCKER else ""
     scope = "git history" if history else "working tree"
+    if repo and repo[1]:
+        scope += f" of {repo[1]}/ in {repo[0].name}"
     note = f"gitleaks{mode} ({scope}): {len(parsed.findings)} findings"
     if has_project_config:
         note += f", using the project's {PROJECT_CONFIG}"
@@ -180,25 +229,34 @@ def _execute(
     exclude: Sequence[str],
     has_project_config: bool,
     timeout: float,
+    repo: tuple[Path, str] | None = None,
 ) -> ProcessResult:
     executable = resolved.executable or ""
     config_file = tmp / CONFIG_NAME
+    # History scans run from the repository root, limited to the target subfolder.
+    workdir = repo[0] if repo else target.resolve()
+    rel = repo[1] if repo else ""
+    extra = history_log_opts(rel)
     if resolved.mode is ToolMode.DOCKER:
-        project = f"{_CONTAINER_SRC}/{PROJECT_CONFIG}" if has_project_config else None
+        inside = f"{_CONTAINER_SRC}/{rel}" if rel else _CONTAINER_SRC
+        project = f"{inside}/{PROJECT_CONFIG}" if has_project_config else None
         config_file.write_text(build_config(exclude, project), encoding="utf-8")
         return run_docker(
             executable,
             resolved.image or SPEC.image_ref or "",
-            report_args(subcommand, f"{_CONTAINER_CFG}/{CONFIG_NAME}"),
+            [*report_args(subcommand, f"{_CONTAINER_CFG}/{CONFIG_NAME}"), *extra],
             timeout=timeout,
             mounts=[
-                Mount(target.resolve(), _CONTAINER_SRC),
+                Mount(workdir, _CONTAINER_SRC),
                 Mount(tmp.resolve(), _CONTAINER_CFG),
             ],
             workdir=_CONTAINER_SRC,
+            env=DOCKER_GIT_SAFE_ENV if repo else None,
         )
     project = str((target / PROJECT_CONFIG).resolve()) if has_project_config else None
     config_file.write_text(build_config(exclude, project), encoding="utf-8")
     return run_command(
-        [executable, *report_args(subcommand, str(config_file))], timeout=timeout, cwd=target
+        [executable, *report_args(subcommand, str(config_file)), *extra],
+        timeout=timeout,
+        cwd=workdir,
     )
