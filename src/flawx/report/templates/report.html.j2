@@ -81,6 +81,7 @@ footer { color:var(--muted); font-size:12px; margin:40px 0 8px; }
     <dl>
       <dt>Fix</dt><dd>{{ f.remediation }}</dd>
       <dt>Confidence</dt><dd>{{ f.confidence.value }} (risk {{ item.risk }})</dd>
+      {% if f.extra.get("reachability") == "not-imported" %}<dt>Reachability</dt><dd>package is never imported by this project's code (confidence lowered one step)</dd>{% elif f.extra.get("reachability") == "imported" %}<dt>Reachability</dt><dd>package is imported by this project's code</dd>{% endif %}
       <dt>Category</dt><dd>{{ f.category.value }}</dd>
       {% if f.cwe %}<dt>CWE</dt><dd>{% for c in f.cwe %}CWE-{{ c }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
       {% if f.owasp %}<dt>OWASP</dt><dd>{{ f.owasp|join(", ") }}</dd>{% endif %}

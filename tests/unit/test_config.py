@@ -105,3 +105,18 @@ def test_config_overrides_win_over_file(tmp_path: Path) -> None:
     assert config.profile is Profile.DEEP
     assert config.url.targets == ["http://127.0.0.1:8080"]
     assert config.fail_on is Severity.CRITICAL
+
+
+def test_config_default_exclude_skips_caches_venvs_and_flawx_output() -> None:
+    import re
+
+    from flawx.runners.gitleaks import exclude_regex
+
+    exclude = Config().code.exclude
+    for folder in ("node_modules", "__pycache__", ".venv", "venv", ".git", ".flawx"):
+        assert folder in exclude
+    patterns = [re.compile(exclude_regex(p)) for p in exclude]
+    noisy = ["src/flawx/core/__pycache__/redact.cpython-314.pyc", ".venv/Lib/x.py", ".flawx/b.json"]
+    for path in noisy:
+        assert any(p.search(path) for p in patterns), path
+    assert not any(p.search("src/flawx/core/redact.py") for p in patterns)

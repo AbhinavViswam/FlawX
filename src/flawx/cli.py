@@ -6,6 +6,8 @@ The CLI is thin: no business logic here. Commands and flags are a CONTRACT (AGEN
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import webbrowser
 from pathlib import Path
 from typing import Annotated, get_args
@@ -80,7 +82,9 @@ def scan(
     ] = None,
     formats: Annotated[
         list[str] | None,
-        typer.Option("--format", "-f", help="Report format: html, json, sarif (repeatable)."),
+        typer.Option(
+            "--format", "-f", help="Report format: html, json, sarif, markdown, badge (repeatable)."
+        ),
     ] = None,
     output: Annotated[
         Path | None, typer.Option("--output", "-o", help="Report folder (relative to PATH).")
@@ -303,6 +307,55 @@ def serve(application: object, port: int) -> None:
     import uvicorn
 
     uvicorn.run(application, host="127.0.0.1", port=port, log_level="warning", access_log=False)  # type: ignore[arg-type]
+
+
+@app.command()
+def routes(
+    path: Annotated[Path, typer.Argument(help="Project folder.")] = Path("."),
+    config_file: Annotated[
+        Path | None, typer.Option("--config", "-c", help="flawx.yml to use.")
+    ] = None,
+    unauthenticated: Annotated[
+        bool, typer.Option("--unauthenticated", "-u", help="Only routes with no auth check found.")
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="Print JSON instead of a table.")] = False,
+) -> None:
+    """List HTTP routes defined in Express/Next.js code and whether they check auth (ADR-017)."""
+    from flawx.checks.code.routes import route_map
+
+    root = path.resolve()
+    if not root.is_dir():
+        err_console.print(f"[red]Not a folder: {path}[/red]")
+        raise typer.Exit(code=EXIT_ERROR)
+    try:
+        config = load_config(root, config_file, {})
+    except ConfigError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=EXIT_ERROR) from exc
+    found = route_map(root, config.code.exclude)
+    if unauthenticated:
+        found = [r for r in found if r.auth is False]
+    if as_json:
+        rows = [dataclasses.asdict(r) for r in found]
+        typer.echo(json.dumps(rows, indent=2))
+        return
+    if not found:
+        console.print("No routes found.")
+        return
+    table = Table(title=f"Routes ({len(found)})")
+    for column in ("Method", "Path", "Auth", "Where", "Middleware"):
+        table.add_column(column, overflow="fold")
+    labels = {True: "[green]yes[/green]", False: "[red]none found[/red]", None: "?"}
+    for r in found:
+        table.add_row(
+            r.method, r.path, labels[r.auth], f"{r.file}:{r.line}", ", ".join(r.middleware)
+        )
+    console.print(table)
+    open_routes = sum(1 for r in found if r.auth is False)
+    if open_routes:
+        console.print(
+            f"{open_routes} route(s) with no auth check found (a heuristic: check each one)."
+        )
 
 
 @app.command()

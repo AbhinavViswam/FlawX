@@ -25,11 +25,12 @@ First supported stack: **JavaScript/TypeScript** (Node, Express, Next.js, React)
 ## Scanning a project (works now)
 ```bash
 flawx doctor                                  # check that opengrep, gitleaks and trivy are found
+flawx routes ./my-app -u                      # Express/Next.js routes with no auth check found
 flawx scan ./my-app                           # standard profile, HTML + JSON reports in ./my-app/.flawx/
 flawx scan ./my-app -p quick -f sarif         # quick profile, SARIF for GitHub code scanning
 flawx scan ./my-app --fail-on critical        # CI: only fail on critical findings
 ```
-Options: `--profile/-p quick|standard|deep`, `--config/-c FILE`, `--format/-f html|json|sarif`
+Options: `--profile/-p quick|standard|deep`, `--config/-c FILE`, `--format/-f html|json|sarif|markdown|badge` (`markdown` writes `flawx-summary.md`, a PR-comment summary of new findings; `badge` writes `flawx-badge.svg`, a grade badge for your README)
 (repeatable), `--output/-o DIR`, `--fail-on SEVERITY`, `--url URL`, `--i-own-this`, `--no-save`,
 `--update-baseline`.
 
@@ -48,6 +49,13 @@ Accept a specific risk or false positive in `.flawxignore` at the project root (
 FX-JS-032  test/**        reason="fake keys used by tests"
 CVE-2020-8203             reason="lodash.template is never called"  expires=2027-03-31
 ```
+
+### CI and git hooks
+- **PR summary:** `flawx scan . -f markdown -f sarif` writes `flawx-summary.md` (new findings only,
+  ready to post as a PR comment) and SARIF for GitHub code scanning.
+- **README badge:** `flawx scan . -f badge` writes `flawx-badge.svg` (made locally, no badge service).
+- **pre-commit:** add the `flawx-quick` hook (see `.pre-commit-hooks.yaml`) to block commits with
+  new high/critical findings from the quick profile (secrets + quick rules).
 
 ## Dashboard (works now)
 ```bash

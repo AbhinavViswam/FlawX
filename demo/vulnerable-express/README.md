@@ -50,7 +50,7 @@ Commit the resulting `package-lock.json`. To actually run the app for URL scans 
 
 ```bash
 npm install --ignore-scripts
-npm start            # http://127.0.0.1:3000
+npm start            # http://127.0.0.1:3000 (PORT=xxxx changes the port; the host is always 127.0.0.1)
 ```
 
 `web/` deliberately has **no** lockfile (FX-DEP-004). Don't run `npm install` there.

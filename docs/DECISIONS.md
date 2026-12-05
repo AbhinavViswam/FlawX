@@ -172,3 +172,16 @@ umbrella rule. ZAP results are one finding per alert (per cookie for cookie aler
 with the other URLs in the evidence. File and package locations keep ADR-010 unchanged.
 Consequences: New URL adapters must provide a mapping table to benefit from merging; without one
 their results simply don't merge (no wrong merges).
+
+## ADR-017: `flawx routes` command for the code route map
+Date: 2026-12-05 · Status: accepted · Author: Claude (Opus 5.5). Additive CLI change (contract).
+Context: PLAN.md differentiator 2 needs a route map of Express/Next.js apps showing which routes
+have an auth check. Users need to see it on its own, not only as scan findings.
+Decision: New command `flawx routes [PATH] [-c FILE] [-u/--unauthenticated] [--json]`. It is static
+and offline (`checks/code/routes.py`, regex heuristics, `code.exclude` honoured) and never makes
+requests. `auth` is `true` (an auth-like middleware or call was found), `false` (none found) or
+`null`. JSON rows: `method, path, file, line, framework, auth, middleware`. The scan pipeline is
+unchanged; it doesn't create findings from the map. FX-NX-002 already flags unprotected
+state-changing Next.js handlers.
+Consequences: Runtime verification of the unauthenticated routes (FX-AC-006) and seeding the URL
+scan with them build on this map (FX-078). The JSON row shape is now a contract.

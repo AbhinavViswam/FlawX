@@ -279,3 +279,13 @@ def test_dashboard_finding_page_escapes_evidence(db: Path) -> None:
     text = client_for(db).get(f"/scans/{scan.id}/findings/{evil.fingerprint}").text
     assert "<img" not in text and "&lt;img" in text
     assert 'href="javascript:' not in text
+
+
+def test_dashboard_finding_page_shows_reachability(db: Path) -> None:
+    scan = make_scan(T0, "C:/work/app", Grade.C)
+    target = scan.findings[0].model_copy(update={"extra": {"reachability": "not-imported"}})
+    scan = scan.model_copy(update={"findings": [target]})
+    with Store(db) as store:
+        store.save_scan(scan)
+    text = client_for(db).get(f"/scans/{scan.id}/findings/{target.fingerprint}").text
+    assert "never imported by this project" in text

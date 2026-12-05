@@ -73,7 +73,9 @@ def test_demo_url_entries_have_paths() -> None:
 
 def test_demo_binds_to_localhost_only() -> None:
     server = (DEMO / "server.js").read_text(encoding="utf-8")
-    assert 'listen(3000, "127.0.0.1"' in server
+    assert 'listen(port, "127.0.0.1"' in server  # the host is fixed; only PORT may change
+    assert "Number(process.env.PORT) || 3000" in server
+    assert "process.env.HOST" not in server
 
 
 def test_demo_web_has_no_lockfile() -> None:

@@ -182,6 +182,19 @@ def test_runner_zap_error_exit_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "exited with code 3" in result.errors[0]
 
 
+def test_runner_zap_skips_when_docker_daemon_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    stderr = (  # real Docker Desktop message (Windows, Docker Desktop not started)
+        "docker: failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine;"
+        " check if the path is correct and if the daemon is running"
+    )
+    monkeypatch.setattr(
+        runner, "run_docker", lambda *a, **k: ProcessResult(["docker"], 1, "", stderr, 0.5)
+    )
+    result = runner.run("http://127.0.0.1:3000/", resolver=docker_resolver())
+    assert result.status is CoverageStatus.SKIPPED
+    assert "Docker isn't running" in result.coverage_note and result.errors == []
+
+
 def test_runner_zap_skips_without_docker_or_with_binary() -> None:
     missing = runner.run("http://127.0.0.1/", resolver=ToolResolver(which=lambda _n: None))
     assert missing.status is CoverageStatus.SKIPPED

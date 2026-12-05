@@ -218,3 +218,12 @@ def test_report_html_write_creates_parent_dirs(tmp_path: Path) -> None:
     text = out.read_text(encoding="utf-8")
     assert text.startswith("<!DOCTYPE html>")
     assert "\r\n" not in text
+
+
+def test_report_html_shows_reachability() -> None:
+    unused = finding("FX-DEP-001", Severity.HIGH, FILE, extra={"reachability": "not-imported"})
+    used = finding("FX-DEP-002", Severity.HIGH, FILE, extra={"reachability": "imported"})
+    html = render_html(make_scan([unused, used]))
+    assert "never imported by this project" in html
+    assert "is imported by this project" in html
+    assert "Reachability" not in render_html(make_scan())

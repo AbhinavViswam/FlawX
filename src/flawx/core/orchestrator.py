@@ -188,7 +188,8 @@ def _entry(job: Job, result: UnitResult) -> CoverageEntry:
     return CoverageEntry(
         unit=job.label,
         status=result.status,
-        note=result.coverage_note,
+        # A failed unit often sets only `errors`; show them so users see *why* it failed (FX-039).
+        note=result.coverage_note or "; ".join(result.errors),
         duration_s=max(result.duration_s, 0.0),
     )
 
@@ -275,7 +276,7 @@ def default_units() -> list[Unit]:
     """Every unit FlawX ships. Adapter/check tasks register theirs here."""
     from flawx.checks.code import project_hygiene
     from flawx.checks.web import base as web_base
-    from flawx.runners import gitleaks, opengrep, trivy, zap
+    from flawx.runners import gitleaks, nuclei, opengrep, trivy, zap
 
     def run_opengrep(ctx: UnitContext) -> UnitResult:
         if ctx.path is None:  # pragma: no cover - PATH units always get a path
@@ -326,6 +327,9 @@ def default_units() -> list[Unit]:
     def run_zap_baseline(ctx: UnitContext) -> UnitResult:
         return zap.run(ctx.target, timeout=ctx.timeout_s)
 
+    def run_nuclei(ctx: UnitContext) -> UnitResult:
+        return nuclei.run(ctx.target, timeout=ctx.timeout_s)
+
     return [
         Unit(
             id=gitleaks.UNIT_ID,
@@ -367,6 +371,13 @@ def default_units() -> list[Unit]:
             target_kind=TargetKind.URL,
             profiles=frozenset({Profile.STANDARD, Profile.DEEP}),
             timeout_s=zap.DEFAULT_TIMEOUT_S,
+        ),
+        Unit(
+            id=nuclei.UNIT_ID,
+            run=run_nuclei,
+            target_kind=TargetKind.URL,
+            profiles=frozenset({Profile.STANDARD, Profile.DEEP}),
+            timeout_s=nuclei.DEFAULT_TIMEOUT_S,
         ),
         Unit(
             id=opengrep.UNIT_ID,

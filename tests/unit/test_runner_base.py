@@ -360,3 +360,15 @@ def test_runner_base_docker_without_env_has_no_env_file(monkeypatch: pytest.Monk
     )
     base_module.run_docker("docker", "img", ["x"], timeout=5)
     assert "--env-file" not in seen[0]
+
+
+def test_runner_base_docker_daemon_down_detection() -> None:
+    from flawx.runners.base import ProcessResult, docker_daemon_down
+
+    def proc(code: int | None, err: str) -> ProcessResult:
+        return ProcessResult(["docker"], code, "", err, 0.1)
+
+    assert docker_daemon_down(proc(1, "failed to connect to the docker API at npipe:////./pipe/x"))
+    assert docker_daemon_down(proc(125, "Cannot connect to the Docker daemon at unix:///var/run"))
+    assert not docker_daemon_down(proc(1, "ZAP failed"))
+    assert not docker_daemon_down(proc(0, "Cannot connect to the Docker daemon"))

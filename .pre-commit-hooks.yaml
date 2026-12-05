@@ -1,0 +1,20 @@
+# pre-commit hooks published by FlawX (FX-054). Use from another project's .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: <FlawX git URL>
+#       rev: <tag>
+#       hooks:
+#         - id: flawx-quick
+#
+# The scanners themselves (gitleaks, opengrep, trivy) must be on PATH or available via Docker;
+# missing ones are skipped with a note (see `flawx doctor`). With a baseline
+# (`flawx scan --update-baseline`) only NEW findings block the commit (ADR-014).
+- id: flawx-quick
+  name: FlawX quick scan (secrets + quick rules)
+  description: Blocks the commit on new high/critical findings from FlawX's quick profile.
+  entry: flawx scan --profile quick --no-save --format json --fail-on high
+  language: python
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
+  require_serial: true

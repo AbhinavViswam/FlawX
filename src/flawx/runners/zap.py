@@ -28,11 +28,13 @@ from urllib.parse import urlsplit
 from flawx.models import CoverageStatus
 from flawx.parsers.zap import parse
 from flawx.runners.base import (
+    DOCKER_DOWN_NOTE,
     TOOLS,
     Mount,
     ToolMode,
     ToolResolver,
     UnitResult,
+    docker_daemon_down,
     rewrite_localhost_for_docker,
     run_docker,
 )
@@ -113,6 +115,12 @@ def run(
         return UnitResult(
             status=CoverageStatus.FAILED,
             errors=[f"zap timed out after {timeout:.0f}s"],
+            duration_s=duration,
+        )
+    if docker_daemon_down(proc):
+        return UnitResult(
+            status=CoverageStatus.SKIPPED,
+            coverage_note=f"zap needs Docker: {DOCKER_DOWN_NOTE}",
             duration_s=duration,
         )
     if proc.returncode not in _OK_EXIT_CODES or not output:

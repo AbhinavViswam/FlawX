@@ -113,6 +113,9 @@ TOOLS: dict[str, ToolSpec] = {
             binaries=("nuclei",),
             docker_image="projectdiscovery/nuclei",
             install_hint="https://github.com/projectdiscovery/nuclei#install-nuclei",
+            version_args=("-version",),
+            min_version="3.0",
+            max_version="4",
         ),
         ToolSpec(
             name="zap",
@@ -147,6 +150,9 @@ class ResolvedTool:
 
 
 _VERSION_LINE = re.compile(r"^(?:version:?\s*)?v?(\d+\.\d+(?:\.\d+)?)\b", re.I)
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_LOG_TAG = re.compile(r"^\s*\[(?:INF|INFO|WRN|WARN)\]\s*", re.I)
+_ENGINE_PREFIX = re.compile(r"^[A-Za-z]+ engine (?=version)", re.I)
 _VERSION_CACHE: dict[tuple[str, float], str | None] = {}
 VERSION_TIMEOUT_S = 20.0
 
@@ -155,10 +161,13 @@ VersionProbe = Callable[[str, tuple[str, ...]], str | None]
 
 def parse_version(output: str) -> str | None:
     """The version from a tool's version output: the first non-empty line, like `2.1.0`,
-    `v8.30.1` or `Version: 0.77.0`. Anything else (e.g. JSON) gives None."""
+    `v8.30.1`, `Version: 0.77.0` or `[INF] Nuclei Engine Version: v3.11.1` (colour codes and a
+    leading `[LEVEL]` log tag are ignored). Anything else (e.g. JSON) gives None."""
     for line in output.splitlines():
-        if line.strip():
-            match = _VERSION_LINE.match(line.strip())
+        text = _LOG_TAG.sub("", _ANSI.sub("", line)).strip()
+        if text:
+            text = _ENGINE_PREFIX.sub("", text)
+            match = _VERSION_LINE.match(text)
             return match.group(1) if match else None
     return None
 
@@ -456,6 +465,23 @@ def run_docker(
             env_file=env_file,
         )
         return run_command(argv, timeout=timeout, on_timeout=cleanup)
+
+
+_DOCKER_DOWN_MARKERS = (
+    "failed to connect to the docker api",  # Docker Desktop (Windows/macOS) not started
+    "cannot connect to the docker daemon",  # Linux daemon not running
+    "is the docker daemon running",
+    "error during connect",
+)
+DOCKER_DOWN_NOTE = "Docker isn't running (start Docker Desktop or the Docker daemon)"
+
+
+def docker_daemon_down(proc: ProcessResult) -> bool:
+    """True if a `docker run` failed only because the Docker daemon isn't reachable (FX-039)."""
+    if proc.returncode in (None, 0):
+        return False
+    text = f"{proc.stderr}\n{proc.stdout}".lower()
+    return any(marker in text for marker in _DOCKER_DOWN_MARKERS)
 
 
 @dataclass

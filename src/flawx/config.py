@@ -26,7 +26,21 @@ from flawx.models import Profile, Severity
 CONFIG_FILENAME = "flawx.yml"
 
 CodeScanner = Literal["opengrep", "trivy", "gitleaks", "osv"]
-ReportFormat = Literal["html", "json", "sarif", "markdown"]
+DEFAULT_EXCLUDE = (
+    "node_modules",
+    "dist",
+    ".next",
+    "coverage",
+    ".git",
+    ".flawx",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+)
+ReportFormat = Literal["html", "json", "sarif", "markdown", "badge"]
 AiProvider = Literal["ollama", "anthropic", "openai"]
 
 
@@ -51,9 +65,8 @@ class _Section(BaseModel):
 
 class CodeConfig(_Section):
     paths: list[str] = Field(default_factory=lambda: ["."])
-    exclude: list[str] = Field(
-        default_factory=lambda: ["node_modules", "dist", ".next", "coverage"]
-    )
+    # Build output, dependencies, VCS data, Python caches/venvs and FlawX's own output (FX-037).
+    exclude: list[str] = Field(default_factory=lambda: list(DEFAULT_EXCLUDE))
     scanners: list[CodeScanner] = Field(default_factory=_default_scanners)
     git_history: bool = True
 

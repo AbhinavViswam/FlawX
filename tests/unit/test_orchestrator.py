@@ -269,6 +269,7 @@ def test_orchestrator_run_reports_unit_errors_and_failed_status() -> None:
 
     result = run(plan([code_unit("tool", run=failing)], Config(), paths=[Path("app")]))
     assert result.coverage[0].status is CoverageStatus.FAILED
+    assert result.coverage[0].note == "tool exited 2"  # the reason is visible in coverage
     assert result.errors == ["tool: tool exited 2"]
 
 
@@ -312,6 +313,7 @@ def test_orchestrator_scan_units_skips_missing_opengrep(
         "project-hygiene",
         "web-passive",
         "zap-baseline",
+        "nuclei",
     }
     assert by_unit["web-passive"].note == "no url target"
     assert by_unit["zap-baseline"].note == "no url target"

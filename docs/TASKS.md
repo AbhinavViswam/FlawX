@@ -67,20 +67,22 @@ shared files can be done in parallel by different agents.
 | FX-043 | CORS probes (FX-WEB-008) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-044 | Exposed files, source maps, dir listing, verbose errors, methods (FX-WEB-009..011, 013, 014) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-045 | DNS/email (FX-WEB-021, 022, 024) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
-| FX-046 | Nuclei adapter, curated safe template list (FX-WEB-023, 025) | FX-004 | todo |
+| FX-046 | Nuclei adapter, curated safe template list (FX-WEB-023, 025) | FX-004 | done (Claude (Opus 5.5) 2026-12-05) |
+| FX-038 | Nuclei via Docker (mount a persistent templates volume like Trivy's cache) + optional FlawX templates in `rules/nuclei/` passed with `-t` alongside the community set | FX-046 | todo |
 | FX-047 | ZAP baseline adapter (FX-WEB-026) | FX-004 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-048 | Client bundle analysis: secrets, internal URLs, outdated libs, SRI, mixed content (FX-WEB-017..020, FX-SEC-004) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-049 | GraphQL introspection + Swagger exposure (FX-WEB-015, 016) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
-| FX-039 | `flawx scan --url` end-to-end + demo app served locally in integration test | FX-040..FX-049 | todo |
+| FX-039 | `flawx scan --url` end-to-end + demo app served locally in integration test | FX-040..FX-049 | done (Claude (Opus 5.5) 2026-12-05) |
+| FX-037 | Code scans of a project folder skip git-ignored/build noise (Gitleaks dir mode flags `__pycache__/*.pyc`, `node_modules`); found during FX-039 when `flawx scan --url` defaulted PATH to the FlawX repo | FX-011 | done (Claude (Opus 5.5) 2026-12-05) |
 
 ## M4: CI & distribution (v0.4)
 | ID | Task | Deps | Status |
 |---|---|---|---|
 | FX-050 | Baseline file, new/existing/fixed diff, `.flawxignore` with expiry | FX-015 | done (Claude (Opus 5.5) 2026-12-04) |
-| FX-051 | Markdown PR summary (new findings only) | FX-050 | todo |
+| FX-051 | Markdown PR summary (new findings only) | FX-050 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-052 | `action/action.yml` (to be published from a separate public repo by the human) + SARIF upload docs | FX-051, FX-053 | todo |
 | FX-053 | `docker/Dockerfile`: all tools preinstalled, pinned versions, non-root | FX-020 | todo |
-| FX-054 | Pre-commit hook config (secrets + quick rules) | FX-020 | todo |
+| FX-054 | Pre-commit hook config (secrets + quick rules) | FX-020 | done (Claude (Opus 5.5) 2026-12-05) |
 
 ## M5: Deep & access control (v0.5)
 | ID | Task | Deps | Status |
@@ -89,7 +91,8 @@ shared files can be done in parallel by different agents.
 | FX-061 | sqlmap adapter, `--deep` only (FX-ACT-003) | FX-005 | todo |
 | FX-062 | IDOR/BOLA two-session tester from OpenAPI or HAR (FX-AC-001..003) | FX-005 | todo |
 | FX-063 | JWT tampering + login rate-limit check (FX-AC-004, 005) | FX-005 | todo |
-| FX-064 | Route map for Express/Next.js + unauthenticated route inventory (FX-AC-006, FX-NX-002) | FX-014 | todo |
+| FX-064 | Route map for Express/Next.js + unauthenticated route inventory (FX-AC-006, FX-NX-002) | FX-014 | done (Claude (Opus 5.5) 2026-12-05; static map + `flawx routes`, runtime part → FX-078) |
+| FX-078 | FX-AC-006 runtime part: request each unauthenticated route from the map (GET/HEAD only, local targets) during `--url` scans and seed the URL checks with them | FX-064, FX-039 | todo |
 | FX-065 | Code↔runtime correlation (link URL findings to route handlers) | FX-064 | todo |
 | FX-066 | Nuclei intrusive templates + open redirect probing (FX-ACT-002, 004) | FX-046, FX-005 | todo |
 
@@ -98,8 +101,9 @@ shared files can be done in parallel by different agents.
 |---|---|---|---|
 | FX-070 | AI explain/fix (Ollama / BYO key), off by default, redacted input only | FX-020 | todo |
 | FX-071 | `flawx fix --dry-run` safe patches (helmet, cookie flags, dep bumps) | FX-020 | todo |
-| FX-072 | SVG grade badge | FX-015 | todo |
-| FX-073 | Basic dependency reachability (is the package imported?) | FX-011 | todo |
+| FX-072 | SVG grade badge | FX-015 | done (Claude (Opus 5.5) 2026-12-05) |
+| FX-073 | Basic dependency reachability (is the package imported?) | FX-011 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-074 | osv-scanner adapter + malicious packages + typosquat + deprecated (FX-DEP-002, 003, 006, 007, 009) | FX-004 | todo |
 | FX-075 | `flawx watch` | FX-020 | todo |
 | FX-076 | Container image scan `--image` (FX-CT-007) | FX-011 | todo |
+| FX-077 | Show `extra.reachability` ("not imported") in the HTML report and dashboard finding page | FX-073 | done (Claude (Opus 5.5) 2026-12-05) |

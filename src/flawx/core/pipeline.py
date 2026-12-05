@@ -24,12 +24,15 @@ from flawx.core.baseline import (
     units_that_ran,
 )
 from flawx.core.dedupe import dedupe
-from flawx.core.orchestrator import ProgressListener, Unit, scan_units
+from flawx.core.orchestrator import ProgressListener, Unit, path_targets, scan_units
+from flawx.core.reachability import apply_reachability
 from flawx.core.safety import ResolveFn, system_resolve
 from flawx.core.scoring import grade, sort_findings, summarize
 from flawx.models import CoverageStatus, Finding, FindingStatus, Profile, Scan, Severity
+from flawx.report.badge import write_badge
 from flawx.report.html import write_html
 from flawx.report.json_out import write_json
+from flawx.report.markdown import write_markdown
 from flawx.report.sarif import write_sarif
 from flawx.storage.db import Store
 
@@ -39,6 +42,8 @@ REPORT_FILES: dict[str, str] = {
     "html": "flawx-report.html",
     "json": "flawx-results.json",
     "sarif": "flawx-results.sarif",
+    "markdown": "flawx-summary.md",
+    "badge": "flawx-badge.svg",
 }
 
 
@@ -93,6 +98,9 @@ def run_scan(
         progress=progress,
     )
     findings = dedupe(result.findings)
+    findings = apply_reachability(
+        findings, path_targets(root, config), config.code.exclude
+    )  # FX-073
     baseline = load_baseline(baseline_path(root, config))
     if baseline is not None:
         findings = apply_baseline(findings, baseline, units_that_ran(result.coverage))
@@ -142,6 +150,10 @@ def write_reports(
             written[fmt] = write_html(scan, path)
         elif fmt == "json":
             written[fmt] = write_json(scan, path)
+        elif fmt == "markdown":
+            written[fmt] = write_markdown(scan, path)
+        elif fmt == "badge":
+            written[fmt] = write_badge(scan, path)
         else:
             written[fmt] = write_sarif(scan, path, source_root=project_root.resolve())
     return written

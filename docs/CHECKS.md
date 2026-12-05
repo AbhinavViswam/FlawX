@@ -131,9 +131,9 @@ Severity is the default and may be adjusted by context.
 | FX-WEB-020 | Mixed content on HTTPS pages | native | low | S | done |
 | FX-WEB-021 | Email spoofing: missing/weak SPF, DMARC | native | low | S | done |
 | FX-WEB-022 | Missing CAA record | native | info | S | done |
-| FX-WEB-023 | Subdomain takeover (dangling CNAME) | Nuclei | high | S | planned |
+| FX-WEB-023 | Subdomain takeover (dangling CNAME) | Nuclei | high | S | done |
 | FX-WEB-024 | Missing `security.txt` | native | info | S | done |
-| FX-WEB-025 | Known CVEs / misconfig / exposed panels (curated **safe** template set) | Nuclei | per template | S | planned |
+| FX-WEB-025 | Known CVEs / misconfig / exposed panels (curated **safe** template set) | Nuclei | per template | S | done |
 | FX-WEB-026 | ZAP baseline passive scan (spider + passive rules) | ZAP | per alert | S | done |
 
 ## F. Web: active (gated: local/confirmed only)
@@ -153,7 +153,7 @@ Severity is the default and may be adjusted by context.
 | FX-AC-003 | Vertical privilege escalation: admin routes reachable by a normal user | native | critical | D | planned |
 | FX-AC-004 | JWT tampering: `alg:none`, signature stripped, expired token accepted, weak HS256 secret | native | critical | D | planned |
 | FX-AC-005 | No rate limiting on login/OTP/password-reset (low volume, capped requests) | native | medium | D | planned |
-| FX-AC-006 | Unauthenticated route inventory (from code route map, verified at runtime) | native | medium | S | planned |
+| FX-AC-006 | Unauthenticated route inventory (from code route map, verified at runtime) | native | medium | S | partial (code map: `flawx routes`; runtime: FX-078) |
 
 ## Not covered (stated in every report)
 Business-logic flaws, complex multi-step auth flows, race conditions, and anything that needs

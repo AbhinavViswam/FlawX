@@ -5,7 +5,8 @@ profile: standard            # quick | standard | deep
 
 code:
   paths: ["."]
-  exclude: ["node_modules", "dist", ".next", "coverage"]
+  exclude: ["node_modules", "dist", ".next", "coverage", ".git", ".flawx", "__pycache__", ".venv", "venv",
+            ".pytest_cache", ".mypy_cache", ".ruff_cache"]
   scanners: [opengrep, trivy, gitleaks, osv]
   git_history: true          # gitleaks scans commit history
 

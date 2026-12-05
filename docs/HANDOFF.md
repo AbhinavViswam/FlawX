@@ -906,3 +906,101 @@ pipeline: 13 raw → 7 merged findings, with both sources listed (ZAP ~16-25 s).
 **Checks:** ruff ✅ · mypy ✅ · pytest ✅ (824 passed) · integration ✅ (6).
 **Next:** FX-039 (`--url` end-to-end against the demo; needs `npm ci` in the demo), FX-046 (Nuclei;
 needs the human's download).
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-046
+**Done:** Nuclei adapter with a curated, non-intrusive template selection.
+- `runners/nuclei.py`:
+  - `-tags exposure,misconfig,panel,cve,config,takeover` and **always**
+    `-etags intrusive,dos,fuzz,fuzzing,bruteforce,brute-force,default-login,oast`;
+  - `-pt http` (+dns for public targets → takeover); `-severity low..critical`;
+  - `-ni` (no interactsh/OAST callbacks), `-duc`, `-or -ot` (no request/response or template in
+    the output), `-jsonl -silent -nc`;
+  - `-rl` 50/s local, 5/s public.
+  - Binary only (Docker → skipped with a note, new task FX-038). Missing templates → skipped
+    "run nuclei -update-templates".
+- `parsers/nuclei.py`: tag `takeover` → FX-WEB-023, else FX-WEB-025 (umbrella;
+  `tool_rule_id=nuclei:<template-id>`); severity/category/CWE/CVE from the template info;
+  extracted results masked; duplicate lines collapsed; banners/bad lines skipped.
+- `runners/base.py`: nuclei version range 3.x in the registry; `parse_version` strips ANSI colours,
+  a `[INF]` log tag and "Engine " (Nuclei prints `[INF] Nuclei Engine Version: v3.11.1`).
+- Orchestrator unit `nuclei` (URL, standard/deep); unit lists in tests updated.
+- Fixture `tests/fixtures/nuclei/results.jsonl`: a real 3.11.1 run of a throwaway FlawX test
+  template against a local server. **`template-path` was anonymised** (it contained the Windows
+  user path); the extracted key is a fake demo key. Tests: `test_parser_nuclei.py` (12).
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (835 passed) · integration ✅ (6).
+**Not verified yet:** a real run with the **community templates**. The human hasn't run
+`nuclei -update-templates` yet (`~/nuclei-templates` missing); the agent deliberately didn't
+trigger it (Nuclei may auto-download on a first real run).
+**Next:** FX-039 (`flawx scan --url` end-to-end against the running demo; needs the human's
+`npm ci` in demo/vulnerable-express) and the live community-template check once the templates
+exist.
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-039
+**Done:** `flawx scan --url` end-to-end against the demo app, and three bugs it exposed.
+- `tests/integration/test_scan_url.py`: starts `node server.js` on a free **127.0.0.1** port
+  (demo `server.js` now reads `PORT`; the host stays fixed, `test_demo_app.py` checks that),
+  scans an empty project + `--url`, and asserts every `mode: url` entry in
+  `expected-findings.json` is found, web-passive ran, ZAP/Nuclei either ran or were skipped
+  **with a note** (never failed), and no `.env` value leaks into the report. Skips without node
+  or `node_modules`.
+- Bug: failed units had an **empty coverage note** (the reason only went to `errors`, which the
+  CLI doesn't print). `orchestrator._entry` now falls back to the joined errors.
+- Bug: Nuclei with no templates exits **1** with `[FTL] ... no templates provided`, so it was
+  reported as failed. The templates check now runs before the exit-code check → skipped.
+- Bug: ZAP with Docker Desktop stopped failed with a raw npipe error.
+  `runners/base.docker_daemon_down()` + `DOCKER_DOWN_NOTE` → skipped "Docker isn't running".
+  (Only ZAP uses it so far; Trivy/Gitleaks Docker modes could too.)
+- New task FX-037: `flawx scan --url` without PATH code-scans `.` (ADR-012, intended), and in the
+  FlawX repo Gitleaks dir mode flagged `__pycache__/*.pyc` files: ignored/build noise.
+**Verified live:** demo on 127.0.0.1: web-passive 11 findings (44 requests, ~1 s) covering
+FX-WEB-001/003/004/005/008/009/010/012. ZAP skipped (Docker Desktop off at the time), Nuclei
+skipped (templates still not downloaded).
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (844 passed) · integration ✅ (7).
+**Next:** M3 is complete. Live check of Nuclei community templates + ZAP in the full URL scan
+once the human runs `nuclei -update-templates` and starts Docker Desktop (re-run
+`pytest -m integration tests/integration/test_scan_url.py`). Then M4: FX-051 (Markdown PR
+summary).
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-051, FX-037, FX-072, FX-054, FX-073, FX-077
+**Done** (the human asked for everything that needs no downloads):
+- **FX-051** `report/markdown.py`: `-f markdown` → `flawx-summary.md` (grade, new/existing/fixed/
+  ignored counts, table of **new** findings capped at 50, fixed list, coverage gaps folded in
+  `<details>`). Never includes evidence. Every cell is escaped: newlines flattened, `<`/`>`/`&` as
+  entities, Markdown metacharacters backslash-escaped, `@` + zero-width space (no mentions),
+  120-char cap, because titles/URLs can come from the scanned site.
+- **FX-037**: default `code.exclude` now also has `.git .flawx __pycache__ .venv venv
+  .pytest_cache .mypy_cache .ruff_cache` (`config.DEFAULT_EXCLUDE`, flawx.example.yml). The flawx.yml
+  *format* is unchanged; only defaults grew. Gitleaks on the FlawX repo: 57 → 45 findings, no
+  cache/venv paths left. `tools/` is repo-specific, so it isn't a default.
+- **FX-072** `report/badge.py`: `-f badge` → `flawx-badge.svg` (local, no badge service; "grade F ·
+  34 high+"). Colours have ≥4.5:1 contrast with white (tested). `ReportFormat` gained `badge`
+  (additive; `--format` help updated).
+- **FX-054** `.pre-commit-hooks.yaml`: hook `flawx-quick` = `flawx scan --profile quick --no-save
+  --format json --fail-on high`, `pass_filenames: false`. A test checks every flag exists in
+  `flawx scan --help`. README has a "CI and git hooks" section.
+- **FX-073** `core/reachability.py`, applied in `run_scan` after dedupe: npm dependency findings of
+  **direct** dependencies get `extra["reachability"]` = `imported` / `not-imported` (require/import/
+  dynamic import/export-from search of JS/TS sources, node_modules + code.exclude skipped);
+  `not-imported` lowers confidence one step (severity untouched). Transitive packages untouched.
+  Documented under `extra` in FINDING_SCHEMA.md. Live on the demo: lodash (6 CVEs) not-imported
+  → medium confidence; express/jsonwebtoken imported.
+- **FX-077**: the HTML report and dashboard finding page show a "Reachability" row.
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (867 passed) · integration ✅ (7).
+**Not done (needs the human):** FX-053 Docker image (needs image pulls/builds), FX-052 (needs FX-053
+and a public repo), live Nuclei templates/ZAP in the URL scan.
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-064
+**Done:** static route map, `checks/code/routes.py`, plus the new command `flawx routes [PATH]
+[-c] [-u/--unauthenticated] [--json]` (ADR-017, additive CLI contract).
+- Express: `app|router.<method>(path, ...mw, handler)`, mounts `app.use("/p", [mw,] routerVar)`
+  resolved through `require("./x")` / `import x from "./x"`, nested mounts, global `app.use(authMw)`
+  / `router.use(...)` protects the routes *after* it in that file. The auth-name heuristic
+  deliberately excludes `session` (session() never enforces a login).
+- Next.js: `app/**/route.*` exported methods (groups/slots dropped, `[id]` → `:id`,
+  `[...slug]` → `:slug*`), `pages/api/**` as ANY; auth = an auth-like call in the file (same
+  vocabulary as FX-NX-002).
+- Demo: 6 routes, only `GET /me` protected; `/users/:id` (IDOR) correctly shows "none found".
+- Known gaps: `.route(path).get()` chains and routers passed through variables/arrays aren't
+  followed.
+- CHECKS FX-AC-006 → partial; new task FX-078 (runtime part).
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (872 passed).

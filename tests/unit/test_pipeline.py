@@ -81,15 +81,15 @@ def test_pipeline_failing_findings(tmp_path: Path, fail_on: Severity, count: int
     assert len(failing_findings(scan, fail_on)) == count
 
 
-def test_pipeline_write_reports(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_pipeline_write_reports(tmp_path: Path) -> None:
     scan = run_scan(tmp_path, Config(), units=[unit("a", [HIGH])]).scan
     out = tmp_path / "out"
     written = write_reports(scan, ["html", "json", "sarif", "markdown", "json"], out, tmp_path)
-    assert set(written) == {"html", "json", "sarif"}
+    assert set(written) == {"html", "json", "sarif", "markdown"}
     for fmt, path in written.items():
         assert path == out / REPORT_FILES[fmt]
         assert path.is_file()
     assert json.loads(written["json"].read_text(encoding="utf-8"))["id"] == scan.id
     sarif = json.loads(written["sarif"].read_text(encoding="utf-8"))
     assert sarif["runs"][0]["results"][0]["ruleId"] == "FX-JS-001"
-    assert "markdown" in caplog.text
+    assert "FX-JS-001" in written["markdown"].read_text(encoding="utf-8")

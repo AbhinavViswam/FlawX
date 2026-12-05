@@ -29,6 +29,8 @@ app.use("/tools", tools);
 app.use(express.static(path.join(__dirname, "public")));
 app.use(express.static(__dirname, { dotfiles: "allow" }));
 
-app.listen(3000, "127.0.0.1", () => {
-  console.log("flawx vulnerable demo on http://127.0.0.1:3000 (do not expose)");
+// The host is always 127.0.0.1; only the port can change (PORT, used by the FX-039 integration test).
+const port = Number(process.env.PORT) || 3000;
+app.listen(port, "127.0.0.1", () => {
+  console.log(`flawx vulnerable demo on http://127.0.0.1:${port} (do not expose)`);
 });
