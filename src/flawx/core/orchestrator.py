@@ -282,7 +282,7 @@ def default_units() -> list[Unit]:
     from flawx.access import control as access_control
     from flawx.checks.code import project_hygiene
     from flawx.checks.web import base as web_base
-    from flawx.runners import gitleaks, nuclei, opengrep, trivy, zap
+    from flawx.runners import gitleaks, nuclei, opengrep, osv, sqlmap, trivy, zap, zap_seed
 
     def run_opengrep(ctx: UnitContext) -> UnitResult:
         if ctx.path is None:  # pragma: no cover - PATH units always get a path
@@ -318,6 +318,17 @@ def default_units() -> list[Unit]:
             timeout=ctx.timeout_s,
         )
 
+    def run_osv(ctx: UnitContext) -> UnitResult:
+        if ctx.path is None:  # pragma: no cover - PATH units always get a path
+            return UnitResult(status=CoverageStatus.FAILED, errors=["no path target"])
+        return osv.run(
+            ctx.path,
+            exclude=ctx.config.code.exclude,
+            include_cves=ctx.profile is not Profile.QUICK,
+            deprecated=ctx.profile is not Profile.QUICK,
+            timeout=ctx.timeout_s,
+        )
+
     def run_hygiene(ctx: UnitContext) -> UnitResult:
         if ctx.path is None:  # pragma: no cover - PATH units always get a path
             return UnitResult(status=CoverageStatus.FAILED, errors=["no path target"])
@@ -331,18 +342,39 @@ def default_units() -> list[Unit]:
         return web_base.run(ctx.target, ctx.config, profile=ctx.profile, code_roots=ctx.code_roots)
 
     def run_zap_baseline(ctx: UnitContext) -> UnitResult:
-        return zap.run(ctx.target, timeout=ctx.timeout_s)
+        seeds, seed_errors = zap_seed.collect_seeds(
+            ctx.target, ctx.config, ctx.code_roots, include_unsafe=False
+        )
+        result = zap.run(ctx.target, seeds=seeds, timeout=ctx.timeout_s)
+        if seed_errors:
+            result.errors = [*seed_errors, *result.errors]
+        return result
 
     def run_nuclei(ctx: UnitContext) -> UnitResult:
         return nuclei.run(ctx.target, timeout=ctx.timeout_s)
 
-    def run_zap_active(ctx: UnitContext) -> UnitResult:
-        return zap.run_active(
+    def run_nuclei_intrusive(ctx: UnitContext) -> UnitResult:
+        return nuclei.run_intrusive(
             ctx.target,
             headers=ctx.config.url.auth.headers,
             cookies=ctx.config.url.auth.cookies,
             timeout=ctx.timeout_s,
         )
+
+    def run_zap_active(ctx: UnitContext) -> UnitResult:
+        seeds, seed_errors = zap_seed.collect_seeds(
+            ctx.target, ctx.config, ctx.code_roots, include_unsafe=True
+        )
+        result = zap.run_active(
+            ctx.target,
+            headers=ctx.config.url.auth.headers,
+            cookies=ctx.config.url.auth.cookies,
+            seeds=seeds,
+            timeout=ctx.timeout_s,
+        )
+        if seed_errors:
+            result.errors = [*seed_errors, *result.errors]
+        return result
 
     def run_trivy_image(ctx: UnitContext) -> UnitResult:
         return trivy.run_image(ctx.target, timeout=ctx.timeout_s)
@@ -350,6 +382,14 @@ def default_units() -> list[Unit]:
     def run_access_control(ctx: UnitContext) -> UnitResult:
         return access_control.run(
             ctx.target, ctx.config, safety=ctx.safety, code_roots=ctx.code_roots
+        )
+
+    def run_sqlmap(ctx: UnitContext) -> UnitResult:
+        return sqlmap.run(
+            ctx.target,
+            config=ctx.config,
+            code_roots=ctx.code_roots,
+            timeout=ctx.timeout_s,
         )
 
     return [
@@ -374,6 +414,13 @@ def default_units() -> list[Unit]:
             target_kind=TargetKind.PATH,
             scanner="trivy",
             timeout_s=trivy.DEFAULT_TIMEOUT_S,
+        ),
+        Unit(
+            id=osv.UNIT_ID,
+            run=run_osv,
+            target_kind=TargetKind.PATH,
+            scanner="osv",
+            timeout_s=osv.DEFAULT_TIMEOUT_S,
         ),
         Unit(
             id=trivy.IMAGE_UNIT_ID,
@@ -417,12 +464,28 @@ def default_units() -> list[Unit]:
             timeout_s=nuclei.DEFAULT_TIMEOUT_S,
         ),
         Unit(
+            id=nuclei.INTRUSIVE_UNIT_ID,
+            run=run_nuclei_intrusive,
+            target_kind=TargetKind.URL,
+            profiles=frozenset({Profile.DEEP}),
+            gated=True,  # active/intrusive templates: local or owned + confirmed only (ADR-006)
+            timeout_s=nuclei.INTRUSIVE_TIMEOUT_S,
+        ),
+        Unit(
             id=access_control.UNIT_ID,
             run=run_access_control,
             target_kind=TargetKind.URL,
             profiles=frozenset({Profile.DEEP}),
             gated=True,  # active tests: local or owned + confirmed targets only (ADR-006)
             timeout_s=access_control.DEFAULT_TIMEOUT_S,
+        ),
+        Unit(
+            id=sqlmap.UNIT_ID,
+            run=run_sqlmap,
+            target_kind=TargetKind.URL,
+            profiles=frozenset({Profile.DEEP}),
+            gated=True,  # active SQLi probing: local or owned + confirmed targets only (ADR-006)
+            timeout_s=sqlmap.DEFAULT_TIMEOUT_S,
         ),
         Unit(
             id=opengrep.UNIT_ID,

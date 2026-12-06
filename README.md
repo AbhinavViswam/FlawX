@@ -54,6 +54,8 @@ CVE-2020-8203             reason="lodash.template is never called"  expires=2027
 ```
 
 ### CI and git hooks
+- **GitHub Action & Docker:** see [docs/CI.md](docs/CI.md) for `docker/Dockerfile`, `action/action.yml`
+  and SARIF upload to GitHub Code Scanning.
 - **PR summary:** `flawx scan . -f markdown -f sarif` writes `flawx-summary.md` (new findings only,
   ready to post as a PR comment) and SARIF for GitHub code scanning.
 - **README badge:** `flawx scan . -f badge` writes `flawx-badge.svg` (made locally, no badge service).

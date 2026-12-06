@@ -157,12 +157,155 @@ def test_runner_nuclei_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     assert missing.status is CoverageStatus.SKIPPED and "update-templates" in missing.coverage_note
 
 
-def test_runner_nuclei_skips_without_binary_and_in_docker_mode() -> None:
+def test_runner_nuclei_skips_without_binary_or_docker_and_when_daemon_down(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     none = runner.run("http://127.0.0.1/", resolver=ToolResolver(which=lambda _n: None))
     assert none.status is CoverageStatus.SKIPPED
     docker = ToolResolver(which=lambda n: "/usr/bin/docker" if n == "docker" else None)
     assert docker.resolve(runner.SPEC).mode is ToolMode.DOCKER
-    assert "Docker" in runner.run("http://127.0.0.1/", resolver=docker).coverage_note
+    stderr = (
+        "docker: failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine"
+    )
+    monkeypatch.setattr(
+        runner, "run_docker", lambda *a, **k: ProcessResult(["docker"], 1, "", stderr, 0.5)
+    )
+    down = runner.run("http://127.0.0.1/", resolver=docker)
+    assert down.status is CoverageStatus.SKIPPED and "Docker" in down.coverage_note
+
+
+def test_runner_nuclei_docker_mounts_templates_and_custom_rules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FLAWX_HOME", str(tmp_path / "home"))
+    cache = runner.templates_cache_dir()
+    cache.mkdir(parents=True)
+    (cache / "existing.yaml").write_text("id: x\n", encoding="utf-8")
+
+    custom = tmp_path / "rules"
+    custom.mkdir()
+    (custom / "custom.yaml").write_text("id: flawx-custom\n", encoding="utf-8")
+
+    calls: list[dict[str, Any]] = []
+    docker_line = load().replace("127.0.0.1:18095", "host.docker.internal:18095")
+
+    def fake_docker(docker: str, image: str, args: list[str], **kw: Any) -> ProcessResult:
+        calls.append({"image": image, "args": args, **kw})
+        return ProcessResult([docker], 0, docker_line, "", 1.0)
+
+    monkeypatch.setattr(runner, "run_docker", fake_docker)
+    docker = ToolResolver(which=lambda n: "/usr/bin/docker" if n == "docker" else None)
+    result = runner.run("http://127.0.0.1:18095/", rules_dir=custom, resolver=docker)
+
+    assert result.status is CoverageStatus.RAN and len(result.findings) == 1
+    assert result.findings[0].location.url == "http://127.0.0.1:18095/.env"
+    assert "via Docker" in result.coverage_note and "FlawX rules" in result.coverage_note
+    (call,) = calls
+    assert call["image"] == f"projectdiscovery/nuclei:{runner.IMAGE_TAG}"
+    assert call["network"] is True
+    assert call["args"][call["args"].index("-u") + 1] == "http://host.docker.internal:18095/"
+    t_values = [call["args"][i + 1] for i, a in enumerate(call["args"]) if a == "-t"]
+    assert t_values == ["/root/nuclei-templates", "/flawx-rules"]
+    mount_targets = {m.container: m for m in call["mounts"]}
+    assert mount_targets["/root/nuclei-templates"].host == cache.resolve()
+    assert mount_targets["/root/nuclei-templates"].read_only is False
+    assert mount_targets["/flawx-rules"].host == custom.resolve()
+    assert mount_targets["/flawx-rules"].read_only is True
+
+
+def test_runner_nuclei_binary_passes_custom_rules_when_present(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    custom = tmp_path / "rules"
+    custom.mkdir()
+    (custom / "custom.yaml").write_text("id: flawx-custom\n", encoding="utf-8")
+    calls: list[list[str]] = []
+
+    def fake(argv: list[str], **kw: Any) -> ProcessResult:
+        calls.append(list(argv))
+        return ProcessResult(argv, 0, load(), "", 1.0)
+
+    monkeypatch.setattr(runner, "run_command", fake)
+    result = runner.run("http://127.0.0.1:18095/", rules_dir=custom, resolver=make_resolver())
+    assert result.status is CoverageStatus.RAN and "FlawX rules" in result.coverage_note
+    t_values = [calls[0][i + 1] for i, a in enumerate(calls[0]) if a == "-t"]
+    assert str(custom) in t_values
+    assert "-tags" in calls[0]
+
+
+def test_runner_nuclei_intrusive_uses_private_headers_and_fx_act_002(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[dict[str, Any]] = []
+
+    def fake(argv: list[str], **kw: Any) -> ProcessResult:
+        hdr_path = Path(argv[argv.index("-H") + 1])
+        seen.append({"argv": list(argv), "headers_text": hdr_path.read_text(encoding="utf-8")})
+        return ProcessResult(argv, 0, load(), "", 1.0)
+
+    monkeypatch.setattr(runner, "run_command", fake)
+    res = runner.run_intrusive(
+        "http://127.0.0.1:18095/",
+        headers={"Authorization": "Bearer secret-jwt"},
+        cookies={"sid": "cookie-secret"},
+        resolver=make_resolver(),
+    )
+    assert res.status is CoverageStatus.RAN and len(res.findings) == 1
+    assert res.findings[0].rule_id == runner.INTRUSIVE_RULE
+    assert res.findings[0].sources == [runner.INTRUSIVE_UNIT_ID]
+    assert "authenticated" in res.coverage_note
+    (call,) = seen
+    joined = " ".join(call["argv"])
+    assert "secret-jwt" not in joined and "cookie-secret" not in joined
+    assert "Authorization: Bearer secret-jwt" in call["headers_text"]
+    assert "Cookie: sid=cookie-secret" in call["headers_text"]
+    tags = call["argv"][call["argv"].index("-tags") + 1].split(",")
+    assert set(tags) == set(runner.INTRUSIVE_TAGS)
+    etags = call["argv"][call["argv"].index("-etags") + 1].split(",")
+    assert {"dos", "oast"} <= set(etags)
+
+
+def test_nuclei_intrusive_unit_is_gated_and_deep_only() -> None:
+    from flawx.config import Config
+    from flawx.core.orchestrator import default_units, plan
+    from flawx.models import Profile
+
+    unit = next(u for u in default_units() if u.id == runner.INTRUSIVE_UNIT_ID)
+    assert unit.gated and unit.profiles == frozenset({Profile.DEEP})
+    public = plan(
+        [unit],
+        Config(),
+        urls=["https://example.com"],
+        profile=Profile.DEEP,
+        resolve=lambda _: ["93.184.216.34"],
+    )
+    assert public.jobs == [] and "safety guard" in public.skipped[0].note
+    standard = plan(
+        [unit], Config(), urls=["http://127.0.0.1:3000"], resolve=lambda _: ["127.0.0.1"]
+    )
+    assert standard.jobs == []
+    deep = plan(
+        [unit],
+        Config(),
+        urls=["http://127.0.0.1:3000"],
+        profile=Profile.DEEP,
+        resolve=lambda _: ["127.0.0.1"],
+    )
+    assert len(deep.jobs) == 1
+
+
+def test_dedupe_keeps_distinct_fx_act_002_templates_separate() -> None:
+    from flawx.core.dedupe import UMBRELLA_RULES, dedupe
+
+    assert runner.INTRUSIVE_RULE in UMBRELLA_RULES
+    first = json.loads(load().splitlines()[0])
+    second = dict(first, **{"template-id": "other-intrusive-template"})
+    findings = parse(
+        "\n".join(json.dumps(r) for r in (first, second)),
+        umbrella=runner.INTRUSIVE_RULE,
+        source=runner.INTRUSIVE_UNIT_ID,
+    ).findings
+    assert len(dedupe(findings)) == 2
 
 
 def test_runner_nuclei_rejects_bad_targets() -> None:

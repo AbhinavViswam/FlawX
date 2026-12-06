@@ -60,6 +60,7 @@ def test_runner_zap_active_sends_auth_via_env_file_only(monkeypatch: pytest.Monk
         resolver=docker_resolver(),
     )
     assert result.status is CoverageStatus.RAN
+    assert result.findings and all(f.sources == [runner.ACTIVE_UNIT_ID] for f in result.findings)
     assert (
         "full scan" in result.coverage_note
         and "authenticated as Authorization" in result.coverage_note
@@ -117,8 +118,10 @@ def test_parser_zap_full_scan_fixture() -> None:
         scanned_url="http://host.docker.internal:18303",
         original_url="http://127.0.0.1:18303",
         umbrella="FX-ACT-001",
+        source=runner.ACTIVE_UNIT_ID,
     )
     assert result.errors == []
+    assert all(f.sources == ["zap-active"] for f in result.findings)
     by_tool = {f.tool_rule_id: f for f in result.findings}
     xss = by_tool["zap-40026"]
     assert xss.rule_id == "FX-ACT-001" and xss.severity.value == "high"

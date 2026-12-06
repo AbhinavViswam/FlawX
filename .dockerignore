@@ -1,0 +1,17 @@
+.git
+.venv
+venv
+tools
+demo
+tests
+docs
+action
+.flawx
+.pytest_cache
+.mypy_cache
+.ruff_cache
+__pycache__
+*.pyc
+*.pyo
+*.db
+.env

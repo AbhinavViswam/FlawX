@@ -1099,3 +1099,110 @@ injection from ZAP on the demo. Seeding ZAP with the route map/OpenAPI is a poss
 **Checks:** ruff ✅ · mypy ✅ · pytest ✅ (987 passed, 7 skipped).
 **Still needs the human:** Nuclei templates (`nuclei -update-templates`) for FX-066 and the live Nuclei
 check; sqlmap download (FX-061); FX-053/052; FX-038.
+
+## 2026-12-06 · Gemini (Gemini 4 Hydrogen) · Task(s): FX-080
+**Done:**
+- **FX-080**: Seeded ZAP's spider and active scanner (`zap-baseline.py` and `zap-full-scan.py`) from HAR, OpenAPI, and the static code route map:
+  - `src/flawx/access/idor.py`: added `HarRequest` and `load_har_requests()` sharing `_read_har_entries()` with `load_har()` (safe methods for baseline; `POST`/`PUT`/`PATCH`/`DELETE` + `postData` when `include_unsafe=True`; HAR auth headers/cookies are never copied).
+  - `src/flawx/access/openapi.py`: added `OpenApiRequest` and `openapi_requests()` sharing `_build_path()` with `openapi_replays()` (safe + optional unsafe methods, optional query params filled, OpenAPI 3.x `requestBody` and Swagger 2.0 `body`/`formData` payloads with recursive `$ref` cycle protection).
+  - `src/flawx/runners/zap_seed.py`: `route_seeds()` (extracts `req.query.*`, `req.body.*`, destructuring, `searchParams.get(...)`, and same-file named Express handlers), `collect_seeds()` (HAR → OpenAPI → code map, deduplicated, capped at `MAX_SEEDS = 100`, never raises), and `write_zap_hook()` (writes `/zap/wrk/zap-seeds.json` and `/zap/wrk/zap-hooks.py` implementing `zap_started` via `zap.core.access_url` for GET and `zap.core.send_request` for other methods).
+  - `src/flawx/runners/zap.py`: `baseline_args()`/`active_args()` accept `hook`; `_execute()`, `run()`, and `run_active()` accept `seeds`, write the hook + seeds into `/zap/wrk`, pass `--hook /zap/wrk/zap-hooks.py` when seeds exist, and include the seeded count in `coverage_note`.
+  - `src/flawx/core/orchestrator.py`: `run_zap_baseline` passes safe seeds (`include_unsafe=False`) and `run_zap_active` passes safe + unsafe seeds (`include_unsafe=True`), prepending any seed-loading errors to `result.errors`.
+  - `tests/unit/test_runner_zap_seed.py`: 9 unit tests covering demo routes, destructured/Next/named handlers, HAR safe/unsafe, OpenAPI v3/Swagger 2, deduplication/error handling/cap, generated hook script execution, Docker args/seeds, and orchestrator wiring.
+**In progress / unfinished:** Live Docker verification against `demo/vulnerable-express` was not run (Docker Desktop was not running in this environment).
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (993 passed, 10 deselected) · opengrep rule tests ✅ (40/40).
+**New deps / pinned tool versions:** None.
+**Gotchas:**
+- Destructuring regexes (`_QUERY_DESTRUCT`, `_BODY_DESTRUCT`) must forbid `{` inside the braces (`[^{}]{1,200}`) so an outer `=> {` isn't captured ahead of `const { ... } = req.query`.
+- Running `tests/integration/test_scan_url.py` inside the sandbox hit `HTTP Error 400: Bad Request` in `demo_url` startup (`urllib.request.urlopen` through sandbox proxy) and Docker Desktop was stopped.
+**Next:** Live-verify `zap-baseline` and `zap-active` seeding against `demo/vulnerable-express` with Docker Desktop running; otherwise pick the next unblocked `todo` task (`FX-053` Dockerfile, or `FX-038` / `FX-061` / `FX-066` / `FX-074` once their tools/templates are ready).
+
+## 2026-12-06 · Gemini (Gemini 4 Hydrogen) · Task(s): FX-081, FX-053, FX-052, FX-082
+**Done:**
+- **FX-081**: `src/flawx/parsers/zap.py` (`parse(..., source=SOURCE)`) and `src/flawx/runners/zap.py` (`run_active` passes `source=ACTIVE_UNIT_ID`) now tag active ZAP findings with `sources: ["zap-active"]` instead of `"zap-baseline"`. Updated `tests/unit/test_runner_zap_active.py`.
+- **FX-053**: Added `docker/Dockerfile` and `.dockerignore`. Uses pinned `python:3.12-slim-bookworm`, multi-stage copies from `zricethezav/gitleaks:v8.30.1` and `aquasec/trivy:0.77.0`, architecture-aware downloads for Opengrep `2.1.0` (`opengrep_linux_x86` / `aarch64`) and Nuclei `3.11.1` (SHA-256 verified against `nuclei_3.11.1_checksums.txt`), `git` + `safe.directory '*'`, `HEALTHCHECK NONE`, non-root `USER flawx` (`10001`), and `ENTRYPOINT ["flawx"]`. Verified `docker/Dockerfile` with `trivy config` (27/27 checks passed, 0 failures) and added `tests/unit/test_dockerfile.py`.
+- **FX-052**: Added composite GitHub Action `action/action.yml` (runs FlawX via prebuilt `inputs.image` or builds `docker/Dockerfile`, runs as host UID, writes `$GITHUB_STEP_SUMMARY`, uploads `flawx-results.sarif` via `github/codeql-action/upload-sarif@v3`, posts/updates `flawx-summary.md` PR comment via `actions/github-script@v7`, enforces scan exit code, avoids shell interpolation of inputs) + `docs/CI.md` + link in `README.md` + `tests/unit/test_ci_action.py`.
+- **FX-082** (split `FX-ACT-004` out of `FX-066`): Added `src/flawx/access/redirect.py` (`open_redirect_findings`) and wired it into `src/flawx/access/control.py` before `rate-limit`. Probes redirect-like GET params from HAR/OpenAPI/code map + auth/fallback paths (up to `MAX_PROBES = 12`) with `https://flawx-redirect-probe.invalid/flawx` (and scheme-relative `//...` on known redirect params); checks 3xx `Location` resolving to the probe host (`FX-ACT-004`, medium, CWE-601). Updated `docs/CHECKS.md` (`FX-ACT-004` → `done`) and added `tests/unit/test_access_redirect.py`.
+- Verified FX-080 live against `demo/vulnerable-express`: `zap-baseline` (`4 seeded`) and `zap-active` (`6 seeded`) reached `/tools/ping?host=...` (flagging high OS Command Injection) and `POST /tools/calc` (flagging high SQL Injection and medium Buffer Overflow).
+- Logged `FX-083` in `docs/TASKS.md`: `tests/unit/test_parser_gitleaks.py::test_demo_gitleaks_finds_exactly_the_expected_findings` excludes only `node_modules`, so after a manual `flawx scan demo/vulnerable-express` writes `demo/vulnerable-express/.flawx/`, Gitleaks flags `FX-SEC-005` on the report files.
+**In progress / unfinished:** `docker build` of `docker/Dockerfile` was not run (Docker pulls base layers; `trivy config` and unit checks passed). `FX-066` remains `todo` for `FX-ACT-002` (Nuclei intrusive templates) pending `nuclei -update-templates`.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1001 passed, 10 deselected) · opengrep rule tests ✅ (40/40) · pytest (`-m integration`) 9/10 passed (`test_demo_gitleaks_finds_exactly_the_expected_findings` failed only due to local `demo/vulnerable-express/.flawx/` reports from the manual demo scan; all URL/image/demo scan integration tests passed).
+**New deps / pinned tool versions:** None (Dockerfile pins Opengrep `2.1.0`, Gitleaks `8.30.1`, Trivy `0.77.0`, Nuclei `3.11.1`).
+**Gotchas:**
+- In `access/redirect.py`, `WebClient.request` follows same-host redirects, so a benign redirect to an unmocked path returns `status=404` with non-empty `page.redirects`; only treat `status == 404` as "endpoint missing" when `not page.redirects`.
+**Next:** Fix `FX-083` (`exclude` in `test_parser_gitleaks.py`) or build/test `docker/Dockerfile`; for `FX-038`/`FX-066` (`FX-ACT-002`), human runs `nuclei -update-templates` (and pulls `projectdiscovery/nuclei`); for `FX-061`/`FX-074`, human installs `sqlmap`/`osv-scanner`.
+
+## 2026-12-06 · Gemini (Gemini 4 Hydrogen) · Task(s): FX-083
+**Done:**
+- **FX-083**: Updated `tests/unit/test_parser_gitleaks.py::test_demo_gitleaks_finds_exactly_the_expected_findings` to pass `exclude=list(DEFAULT_EXCLUDE)` (from `flawx.config`) instead of `["node_modules"]`, so local `demo/vulnerable-express/.flawx/` reports do not cause Gitleaks to emit extra `FX-SEC-005` findings.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1001 passed, 10 deselected) · pytest (`-m integration`) ✅ (10 passed, 1001 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Remaining `todo` tasks all need human downloads/pulls/decisions: `FX-038` & `FX-066` (`nuclei -update-templates` + `projectdiscovery/nuclei` Docker image), `FX-061` (`sqlmap`), `FX-074` (`osv-scanner`), and `FX-070` (AI, deferred).
+
+## 2026-12-06 · Gemini (Gemini 4 Hydrogen) · Task(s): FX-038
+**Done:**
+- **FX-038**: Enabled Nuclei via Docker (`projectdiscovery/nuclei:v3.11.1`) and optional FlawX custom templates in `rules/nuclei/`:
+  - `src/flawx/runners/nuclei.py`: pinned `IMAGE_TAG = "v3.11.1"`; added `templates_cache_dir()` (`$FLAWX_HOME/cache/nuclei-templates`), `resolve_docker_templates_dir()` (prefers populated `$FLAWX_HOME/cache/nuclei-templates`, falls back to populated `~/nuclei-templates` read-only, else creates the cache dir), `default_rules_dir()` (`$FLAWX_NUCLEI_RULES` -> packaged -> `rules/nuclei/`), and `has_yaml_templates()`. When FlawX `.yaml`/`.yml` templates exist, passes `-t <community_dir> -t <custom_dir>` alongside `-tags SAFE_TAGS` (so custom templates don't suppress the community set). Rewrites localhost URLs to `host.docker.internal` in Docker mode and handles `docker_daemon_down`.
+  - `src/flawx/parsers/nuclei.py`: added `scanned_url`/`original_url` mapping (`_map_back`) before `compute_fingerprint` so Docker findings match binary-mode fingerprints and URLs.
+  - `pyproject.toml`: added `"rules/nuclei" = "flawx/rules/nuclei"` to wheel `force-include`.
+  - `tests/unit/test_parser_nuclei.py`: added tests for Docker mode (templates mount, `host.docker.internal` mapping, custom FlawX rules `-t`, Docker daemon down) and binary mode with custom rules.
+- Live-verified Nuclei via Docker (`projectdiscovery/nuclei:v3.11.1` with `~/nuclei-templates` + a temporary custom `.env` template) against `demo/vulnerable-express`: `1 findings`, `errors=[]`, `host.docker.internal` mapped back to `127.0.0.1`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1003 passed, 10 deselected) · opengrep rule tests ✅ (40/40) · pytest (`-m integration`) ✅ (10 passed, 1003 deselected, incl. live Nuclei + ZAP).
+**New deps / pinned tool versions:** Docker image `projectdiscovery/nuclei:v3.11.1`; community templates installed by human (`nuclei -update-templates`, v10.5.4).
+**Gotchas:**
+- Passing `-t <custom_dir>` alone in Nuclei overrides the default templates directory (`~/nuclei-templates`), so both `<community_dir>` and `<custom_dir>` must be passed with `-t` when running both sets together.
+- `rules/` was temporarily found moved into `docs/rules/` during the session and was restored to `rules/`.
+**Next:** `FX-066` (`FX-ACT-002` intrusive Nuclei templates) is now unblocked (`nuclei-templates` is installed). Remaining tasks after `FX-066` need human installs/decisions (`FX-061` sqlmap, `FX-074` osv-scanner, `FX-070` AI deferred).
+
+## 2026-12-06 · Gemini (Gemini 4 Hydrogen) · Task(s): FX-066
+**Done:**
+- **FX-066** (`FX-ACT-002` + `FX-ACT-005` for Nuclei):
+  - `src/flawx/runners/nuclei.py`: refactored `run()` and added `run_intrusive()` sharing `_execute()`. Added `INTRUSIVE_UNIT_ID = "nuclei-intrusive"`, `INTRUSIVE_RULE = "FX-ACT-002"`, `INTRUSIVE_TAGS = ("intrusive", "fuzz", "fuzzing", "default-login")`, `INTRUSIVE_EXCLUDE_TAGS = ("dos", "oast", "bruteforce", "brute-force")`, and `auth_header_lines()` writing `url.auth` headers/cookies to a `0600` `-H` file (never in CLI argv).
+  - `src/flawx/parsers/nuclei.py`: added `umbrella` and `source` parameters (`FX-ACT-002` and `nuclei-intrusive` for intrusive runs).
+  - `src/flawx/core/dedupe.py`: added `"FX-ACT-002"` to `UMBRELLA_RULES` so distinct intrusive templates on the same URL stay separate.
+  - `src/flawx/core/orchestrator.py`: registered `nuclei-intrusive` (`gated=True`, deep profile or `url.active: true`, ADR-006).
+  - `docs/CHECKS.md`: marked `FX-ACT-002` `done` and updated `FX-ACT-005` note.
+  - Updated `tests/unit/test_parser_nuclei.py`, `tests/unit/test_orchestrator.py`, and `tests/integration/test_scan_demo.py`.
+- Live-verified `nuclei.run_intrusive()` via Docker (`projectdiscovery/nuclei:v3.11.1`) against `demo/vulnerable-express`: `status=ran`, `duration=69.2s`, `0 findings`, `errors=[]`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1006 passed, 10 deselected) · opengrep rule tests ✅ (40/40) · integration ✅ (`test_scan_demo.py` passed after updating coverage expectation; remaining 9 integration tests passed in the prior run with no changes to their targets).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Remaining `todo` tasks all need human downloads/decisions: `FX-061` (`sqlmap`), `FX-074` (`osv-scanner` / `ghcr.io/google/osv-scanner`), and `FX-070` (AI, deferred).
+
+## 2026-12-06 · Gemini (Gemini 4 Hydrogen) · Task(s): FX-074
+**Done:**
+- **FX-074** (`FX-DEP-002`, `003`, `006`, `007`, `009`):
+  - `src/flawx/runners/base.py`: added `version_args=("--version",)`, `min_version="2.0"`, `max_version="3"` to `TOOLS["osv"]`.
+  - `src/flawx/runners/osv.py`: implemented `osv` unit (`osv-scanner scan source --format json -r --allow-no-lockfiles [--x-flag-deprecated-packages] [--x-exclude ...]`), binary or Docker (`ghcr.io/google/osv-scanner:v2.7.1`, read-only `/src` mount, exit codes `{0, 1}`). Quick profile keeps only `FX-DEP-003` (`MAL-` malicious packages).
+  - `src/flawx/parsers/osv.py`: parses `osv-scanner` JSON into `FX-DEP-003` (critical, CWE-506, `MAL-` advisories), `FX-DEP-002` (CVEs/GHSAs, severity from `database_specific.severity` or CVSS `groups[].max_severity`, fixed versions), and `FX-DEP-007` (`deprecated: true`).
+  - `src/flawx/checks/code/project_hygiene.py`: added native S/D-profile supply-chain checks `FX-DEP-006` (typosquat 1-edit/transposition/hyphen-less check against `TOP_NPM_PACKAGES`), `FX-DEP-007` (lockfile `"deprecated"` notices), and `FX-DEP-009` (non-registry `git+`/`git://`/`github:`/`https://`/`file:`/`.tgz` specifiers in `package.json`).
+  - `src/flawx/core/orchestrator.py`: registered `osv` unit (`scanner="osv"`, all profiles).
+  - `tests/fixtures/osv/demo.json`: real recorded `osv-scanner` 2.7.1 JSON output on `demo/vulnerable-express`.
+  - Added `tests/unit/test_parser_osv.py`, extended `tests/unit/test_project_hygiene.py`, updated `tests/unit/test_orchestrator.py` and `tests/integration/test_scan_demo.py`, and marked `FX-DEP-002, 003, 006, 007, 009` `done` in `docs/CHECKS.md`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1013 passed, 10 deselected) · `tests/integration/test_scan_demo.py` ✅ (1 passed, running live `osv-scanner` via Docker).
+**New deps / pinned tool versions:** Docker image `ghcr.io/google/osv-scanner:v2.7.1` (osv-scanner `2.7.1`).
+**Gotchas:** None.
+**Next:** Only `FX-061` (`sqlmap`, needs `sqlmap` installed by human) and `FX-070` (AI explain/fix, deferred by human) remain in `docs/TASKS.md`.
+
+## 2026-12-06 · Gemini (Gemini 4 Hydrogen) · Task(s): FX-061
+**Done:**
+- **FX-061** (`FX-ACT-003` + `FX-ACT-005` for sqlmap):
+  - `src/flawx/runners/base.py`: added `version_args=("--version",)`, `min_version="1.7"`, `max_version="2"` to `TOOLS["sqlmap"]` (updated `tests/unit/test_runner_base.py` to test `TOOLS["zap"]` as the tool without version check).
+  - `src/flawx/runners/sqlmap.py`: runs `sqlmap -l <targets.har> --batch --disable-coloring --flush-session --answers=follow=N,exploit=N --level=1 --risk=1 --output-dir=... --results-file=...` against parameterized endpoints from `zap_seed.collect_seeds(..., include_unsafe=True)` (falling back to the target URL with `--forms` if none). `url.auth` headers and cookies go inside the `0600` temporary HAR file, never on CLI argv. Binary/pip only (skips cleanly in Docker-only mode).
+  - `src/flawx/parsers/sqlmap.py`: parses sqlmap `--results-file` CSV (`Target URL,Place,Parameter,Technique(s),Note(s)`) into `FX-ACT-003` (critical, CWE-89, OWASP A03:2021, `sources: ["sqlmap"]`).
+  - `src/flawx/core/orchestrator.py`: registered `sqlmap` (`gated=True`, `profiles={Profile.DEEP}`, ADR-006).
+  - `tests/fixtures/sqlmap/results.csv`: real recorded `sqlmap 1.10.12` CSV output against a local SQLite server.
+  - Added `tests/unit/test_parser_sqlmap.py` (including `@pytest.mark.integration` live test against a local SQLite server); updated `tests/unit/test_orchestrator.py` and `tests/integration/test_scan_demo.py`.
+  - Updated `docs/CHECKS.md` (`FX-ACT-003` → `done`, `FX-ACT-005` → `done`).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1018 passed, 11 deselected) · `tests/unit/test_parser_sqlmap.py -m integration` + `tests/integration/test_scan_demo.py` ✅ (2 passed, live `sqlmap 1.10.12` + `osv-scanner 2.7.1`).
+**New deps / pinned tool versions:** `sqlmap` `1.10.12` installed by human in `.venv` (not added to `pyproject.toml`, per GPL-2.0 separation in `THIRD_PARTY_NOTICES.md`).
+**Gotchas:**
+- `sqlmap --version` prints `1.10.12#pip` followed by `Press Enter to continue...`; `runners/base.py: run_command` passes `stdin=subprocess.DEVNULL` so it exits immediately, and `parse_version` extracts `1.10.12`.
+- Partial INI files (`-c`) fail in sqlmap (`[CRITICAL] missing a mandatory section 'Target'`) while still exiting 0; `-l <har>` avoids `-c` and handles multiple GET/POST targets plus auth headers/cookies in one `0600` file, and `runners/sqlmap.py` checks for `[CRITICAL]` when no CSV was written.
+**Next:** Only `FX-070` (AI explain/fix, deferred by human) remains `todo` in `docs/TASKS.md`.

@@ -71,6 +71,127 @@ _SECRET_VALUE = re.compile(
     r"-----BEGIN|eyJ[A-Za-z0-9_-]{10,}\.eyJ)"
 )
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?(NEXT_PUBLIC_[A-Za-z0-9_]+)\s*=\s*(.*?)\s*$")
+_DEP_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
+_NON_REGISTRY_SPEC = re.compile(
+    r"^(?:git\+https?://|git\+ssh://|git://|github:|gitlab:|bitbucket:|https?://|file:)"
+    r"|.*\.(?:tgz|tar\.gz)(?:\?.*)?$",
+    re.I,
+)
+# Popular npm packages (>=5 chars checked for 1-edit typosquats; FX-DEP-006).
+TOP_NPM_PACKAGES = frozenset(
+    {
+        "ajv",
+        "angular",
+        "apollo-server",
+        "archiver",
+        "async",
+        "autoprefixer",
+        "axios",
+        "babel",
+        "bcrypt",
+        "bcryptjs",
+        "bluebird",
+        "body-parser",
+        "busboy",
+        "chalk",
+        "cheerio",
+        "commander",
+        "concurrently",
+        "cookie",
+        "cookie-parser",
+        "cors",
+        "cross-env",
+        "crypto-js",
+        "csv-parse",
+        "cypress",
+        "dayjs",
+        "debug",
+        "dompurify",
+        "dotenv",
+        "esbuild",
+        "eslint",
+        "express",
+        "express-session",
+        "fast-xml-parser",
+        "fastify",
+        "formidable",
+        "fs-extra",
+        "glob",
+        "graphql",
+        "hapi",
+        "helmet",
+        "husky",
+        "inquirer",
+        "jest",
+        "jimp",
+        "jquery",
+        "js-yaml",
+        "jsonwebtoken",
+        "jszip",
+        "koa",
+        "lint-staged",
+        "lodash",
+        "lru-cache",
+        "marked",
+        "minimist",
+        "mkdirp",
+        "mocha",
+        "moment",
+        "mongoose",
+        "multer",
+        "mysql2",
+        "nanoid",
+        "nestjs",
+        "next",
+        "nock",
+        "node-fetch",
+        "nodemailer",
+        "nodemon",
+        "ora",
+        "p-limit",
+        "path-to-regexp",
+        "pdfkit",
+        "playwright",
+        "postcss",
+        "prettier",
+        "prisma",
+        "puppeteer",
+        "ramda",
+        "react",
+        "react-dom",
+        "redis",
+        "redux",
+        "rimraf",
+        "rollup",
+        "rxjs",
+        "sanitize-html",
+        "semver",
+        "sequelize",
+        "sharp",
+        "sinon",
+        "socket.io",
+        "sqlite3",
+        "superagent",
+        "supertest",
+        "svelte",
+        "tailwindcss",
+        "toml",
+        "ts-node",
+        "typescript",
+        "underscore",
+        "undici",
+        "uuid",
+        "validator",
+        "vite",
+        "vitest",
+        "vue",
+        "wait-on",
+        "webpack",
+        "xlsx",
+        "yargs",
+        "zustand",
+    }
+)
 
 
 # ---------------------------------------------------------------- file walking
@@ -137,8 +258,7 @@ def _finding(
 
 
 def _has_dependencies(manifest: dict[str, Any]) -> bool:
-    keys = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
-    return any(isinstance(manifest.get(k), dict) and manifest[k] for k in keys)
+    return any(isinstance(manifest.get(k), dict) and manifest[k] for k in _DEP_SECTIONS)
 
 
 def _is_workspace_root(folder: Path) -> bool:
@@ -234,6 +354,176 @@ def check_install_scripts(root: Path, lockfiles: Sequence[Path]) -> list[Finding
                     confidence=Confidence.MEDIUM,
                 )
             )
+    return findings
+
+
+def _is_one_edit_or_transposition(a: str, b: str) -> bool:
+    """True when `a` and `b` differ by 1 insertion/deletion/substitution or 1 adjacent swap."""
+    if abs(len(a) - len(b)) > 1 or a == b:
+        return False
+    if len(a) == len(b):
+        diffs = [i for i in range(len(a)) if a[i] != b[i]]
+        if len(diffs) == 1:
+            return True
+        if len(diffs) == 2:
+            i, j = diffs
+            return j == i + 1 and a[i] == b[j] and a[j] == b[i]
+        return False
+    short, long = (a, b) if len(a) < len(b) else (b, a)
+    for i in range(len(short)):
+        if short[i] != long[i]:
+            return short[i:] == long[i + 1 :]
+    return True
+
+
+def _typosquat_match(name: str) -> str | None:
+    lowered = name.lower()
+    if "/" in lowered or lowered.startswith("@") or len(lowered) < 5:
+        return None
+    if lowered in TOP_NPM_PACKAGES:
+        return None
+    collapsed = lowered.replace("-", "")
+    for target in sorted(TOP_NPM_PACKAGES):
+        if len(target) < 5:
+            continue
+        if collapsed == target.replace("-", "") or _is_one_edit_or_transposition(lowered, target):
+            return target
+    return None
+
+
+def check_typosquats(root: Path, manifests: Sequence[Path]) -> list[Finding]:
+    """FX-DEP-006: detect package names 1 edit away from a popular npm package."""
+    findings: list[Finding] = []
+    for manifest_path in manifests:
+        manifest = _read_json(manifest_path)
+        if manifest is None:
+            continue
+        rel = _rel(root, manifest_path)
+        for section in _DEP_SECTIONS:
+            deps = manifest.get(section)
+            if not isinstance(deps, dict):
+                continue
+            for pkg_name, spec in sorted(deps.items()):
+                match = _typosquat_match(str(pkg_name))
+                if match is None:
+                    continue
+                location = Location(
+                    kind=LocationKind.PACKAGE,
+                    ecosystem="npm",
+                    package=str(pkg_name),
+                    version=str(spec) or None,
+                    path=rel,
+                )
+                findings.append(
+                    _finding(
+                        "FX-DEP-006",
+                        location,
+                        f"typosquat:{pkg_name}:{match}",
+                        title=f"Possible typosquat package `{pkg_name}` (close to `{match}`)",
+                        description=(
+                            f"Dependency `{pkg_name}` is one edit away from the popular npm "
+                            f"package `{match}`. Attackers publish near-identical names to "
+                            "compromise developers who mistype a package name."
+                        ),
+                        severity=Severity.MEDIUM,
+                        category=Category.SUPPLY_CHAIN,
+                        cwe=[506, 829],
+                        owasp=["A08:2021"],
+                        remediation=(
+                            f"Verify in {rel} that you intended `{pkg_name}` and not `{match}`."
+                        ),
+                        evidence=f"{pkg_name}@{spec} in {rel} ({section}) resembles {match}",
+                        confidence=Confidence.MEDIUM,
+                    )
+                )
+    return findings
+
+
+def check_deprecated_packages(root: Path, lockfiles: Sequence[Path]) -> list[Finding]:
+    """FX-DEP-007: detect packages marked `deprecated` in package-lock.json."""
+    findings: list[Finding] = []
+    for lock_path in lockfiles:
+        lock = _read_json(lock_path)
+        packages = lock.get("packages") if lock else None
+        if not isinstance(packages, dict):
+            continue
+        rel = _rel(root, lock_path)
+        for key, info in sorted(packages.items()):
+            if not key or not isinstance(info, dict):
+                continue
+            dep_msg = info.get("deprecated")
+            if not isinstance(dep_msg, str) or not dep_msg.strip():
+                continue
+            name = key.rsplit("node_modules/", 1)[-1]
+            version = str(info.get("version") or "") or None
+            location = Location(
+                kind=LocationKind.PACKAGE, path=rel, package=name, version=version, ecosystem="npm"
+            )
+            findings.append(
+                _finding(
+                    "FX-DEP-007",
+                    location,
+                    f"deprecated:{name}",
+                    title=f"{name}@{version or '?'} is deprecated",
+                    description=(
+                        f"Package `{name}` is marked deprecated in {rel} and no longer receives "
+                        "maintenance or security fixes."
+                    ),
+                    severity=Severity.LOW,
+                    category=Category.SUPPLY_CHAIN,
+                    cwe=[1104],
+                    owasp=["A06:2021"],
+                    remediation=(f"Upgrade or replace `{name}` following the deprecation notice."),
+                    evidence=f"{name}@{version or '?'}: {dep_msg.strip()[:200]}",
+                )
+            )
+    return findings
+
+
+def check_non_registry_deps(root: Path, manifests: Sequence[Path]) -> list[Finding]:
+    """FX-DEP-009: detect dependencies fetched from git URLs, tarballs or local files."""
+    findings: list[Finding] = []
+    for manifest_path in manifests:
+        manifest = _read_json(manifest_path)
+        if manifest is None:
+            continue
+        rel = _rel(root, manifest_path)
+        for section in _DEP_SECTIONS:
+            deps = manifest.get(section)
+            if not isinstance(deps, dict):
+                continue
+            for pkg_name, raw_spec in sorted(deps.items()):
+                spec = str(raw_spec or "").strip()
+                if not spec or not _NON_REGISTRY_SPEC.match(spec):
+                    continue
+                location = Location(
+                    kind=LocationKind.PACKAGE,
+                    ecosystem="npm",
+                    package=str(pkg_name),
+                    version=spec,
+                    path=rel,
+                )
+                findings.append(
+                    _finding(
+                        "FX-DEP-009",
+                        location,
+                        f"non-registry:{pkg_name}:{spec}",
+                        title=f"`{pkg_name}` is installed from a non-registry source",
+                        description=(
+                            f"Dependency `{pkg_name}` uses `{spec}`, which bypasses the npm "
+                            "registry's provenance, immutability and advisory checks."
+                        ),
+                        severity=Severity.LOW,
+                        category=Category.SUPPLY_CHAIN,
+                        cwe=[829],
+                        owasp=["A08:2021"],
+                        remediation=(
+                            "Publish or pin the package via a versioned npm registry (or verify "
+                            "integrity hashes and immutable commit SHAs)."
+                        ),
+                        evidence=f"{pkg_name}: {spec} in {rel} ({section})",
+                    )
+                )
     return findings
 
 
@@ -415,6 +705,9 @@ def run(target: Path, *, exclude: Sequence[str] = (), install_scripts: bool = Tr
         findings += check_next_public_secrets(root, env_files)
         if install_scripts:
             findings += check_install_scripts(root, lockfiles)
+            findings += check_typosquats(root, manifests)
+            findings += check_deprecated_packages(root, lockfiles)
+            findings += check_non_registry_deps(root, manifests)
     except OSError as exc:
         return UnitResult(
             status=CoverageStatus.FAILED,

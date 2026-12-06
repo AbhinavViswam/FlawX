@@ -42,6 +42,7 @@ from flawx.runners.base import (
     rewrite_localhost_for_docker,
     run_docker,
 )
+from flawx.runners.zap_seed import ZapSeed, write_zap_hook
 
 UNIT_ID = "zap-baseline"
 TESTED_VERSION = "2.17.1"
@@ -57,9 +58,16 @@ _TARGET = "{target}"  # placeholder replaced with the Docker-reachable URL
 SPEC = dataclasses.replace(TOOLS["zap"], image_tag=IMAGE_DIGEST)
 
 
-def baseline_args(target: str, *, spider_minutes: int = SPIDER_MINUTES) -> list[str]:
-    return [
-        "zap-baseline.py",
+def _scan_args(
+    script: str,
+    target: str,
+    *,
+    spider_minutes: int,
+    max_minutes: int,
+    hook: str | None = None,
+) -> list[str]:
+    args = [
+        script,
         "-t",
         target,
         "-J",
@@ -67,12 +75,27 @@ def baseline_args(target: str, *, spider_minutes: int = SPIDER_MINUTES) -> list[
         "-m",
         str(spider_minutes),
         "-T",
-        str(MAX_MINUTES),
+        str(max_minutes),
         "-I",  # WARN alerts don't change the exit code
         "-s",  # short console output
         "-z",
         "-silent",  # no update checks, add-on downloads or call-home (privacy)
     ]
+    if hook:
+        args += ["--hook", hook]
+    return args
+
+
+def baseline_args(
+    target: str, *, spider_minutes: int = SPIDER_MINUTES, hook: str | None = None
+) -> list[str]:
+    return _scan_args(
+        "zap-baseline.py",
+        target,
+        spider_minutes=spider_minutes,
+        max_minutes=MAX_MINUTES,
+        hook=hook,
+    )
 
 
 @dataclasses.dataclass
@@ -91,6 +114,7 @@ def _execute(
     timeout: float,
     resolver: ToolResolver | None,
     env: Mapping[str, str] | None = None,
+    seeds: Sequence[ZapSeed] = (),
 ) -> _ZapRun:
     """Run a packaged ZAP scan in Docker; `failure` is set when there is nothing to parse."""
     started = time.monotonic()
@@ -112,10 +136,14 @@ def _execute(
     with tempfile.TemporaryDirectory(prefix="flawx-zap-") as tmp:
         work = Path(tmp)
         work.chmod(0o777)  # the image runs as the `zap` user, which must write the report
+        docker_args = [a.replace(_TARGET, scan_url) for a in args]
+        if seeds and "--hook" not in docker_args:
+            hook_path = write_zap_hook(work, scan_url, seeds, _WRK)
+            docker_args += ["--hook", hook_path]
         proc = run_docker(
             resolved.executable,
             resolved.image or SPEC.image_ref or "",
-            [a.replace(_TARGET, scan_url) for a in args],
+            docker_args,
             timeout=timeout,
             mounts=[Mount(work.resolve(), _WRK, read_only=False)],
             network=True,
@@ -151,6 +179,7 @@ def _execute(
 def run(
     target: str,
     *,
+    seeds: Sequence[ZapSeed] = (),
     timeout: float = DEFAULT_TIMEOUT_S,
     spider_minutes: int = SPIDER_MINUTES,
     resolver: ToolResolver | None = None,
@@ -162,13 +191,15 @@ def run(
         label="baseline",
         timeout=timeout,
         resolver=resolver,
+        seeds=seeds,
     )
     if zap.failure is not None:
         return zap.failure
     parsed = parse(zap.output, scanned_url=zap.scan_url, original_url=target)
+    seeded = f", {len(seeds)} seeded" if seeds else ""
     note = (
-        f"zap {TESTED_VERSION} baseline (Docker, {spider_minutes} min spider, passive rules): "
-        f"{len(parsed.findings)} findings on {parsed.urls_seen} URL(s)"
+        f"zap {TESTED_VERSION} baseline (Docker, {spider_minutes} min spider, passive rules"
+        f"{seeded}): {len(parsed.findings)} findings on {parsed.urls_seen} URL(s)"
     )
     return UnitResult(
         findings=parsed.findings,
@@ -187,22 +218,16 @@ ACTIVE_MAX_MINUTES = 30
 ACTIVE_TIMEOUT_S = (ACTIVE_MAX_MINUTES + 5) * 60.0
 
 
-def active_args(target: str, *, spider_minutes: int = SPIDER_MINUTES) -> list[str]:
-    return [
+def active_args(
+    target: str, *, spider_minutes: int = SPIDER_MINUTES, hook: str | None = None
+) -> list[str]:
+    return _scan_args(
         "zap-full-scan.py",
-        "-t",
         target,
-        "-J",
-        REPORT_NAME,
-        "-m",
-        str(spider_minutes),
-        "-T",
-        str(ACTIVE_MAX_MINUTES),
-        "-I",
-        "-s",
-        "-z",
-        "-silent",
-    ]
+        spider_minutes=spider_minutes,
+        max_minutes=ACTIVE_MAX_MINUTES,
+        hook=hook,
+    )
 
 
 def auth_env(headers: Mapping[str, str], cookies: Mapping[str, str], host: str) -> dict[str, str]:
@@ -225,6 +250,7 @@ def run_active(
     *,
     headers: Mapping[str, str] | None = None,
     cookies: Mapping[str, str] | None = None,
+    seeds: Sequence[ZapSeed] = (),
     timeout: float = ACTIVE_TIMEOUT_S,
     spider_minutes: int = SPIDER_MINUTES,
     resolver: ToolResolver | None = None,
@@ -239,13 +265,21 @@ def run_active(
         timeout=timeout,
         resolver=resolver,
         env=env or None,
+        seeds=seeds,
     )
     if zap.failure is not None:
         return zap.failure
-    parsed = parse(zap.output, scanned_url=zap.scan_url, original_url=target, umbrella=ACTIVE_RULE)
+    parsed = parse(
+        zap.output,
+        scanned_url=zap.scan_url,
+        original_url=target,
+        umbrella=ACTIVE_RULE,
+        source=ACTIVE_UNIT_ID,
+    )
     auth = f", authenticated as {env['ZAP_AUTH_HEADER']}" if env else ", unauthenticated"
+    seeded = f", {len(seeds)} seeded" if seeds else ""
     note = (
-        f"zap {TESTED_VERSION} full scan (Docker, active rules{auth}): "
+        f"zap {TESTED_VERSION} full scan (Docker, active rules{auth}{seeded}): "
         f"{len(parsed.findings)} findings on {parsed.urls_seen} URL(s)"
     )
     return UnitResult(

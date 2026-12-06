@@ -107,6 +107,9 @@ TOOLS: dict[str, ToolSpec] = {
             binaries=("osv-scanner",),
             docker_image="ghcr.io/google/osv-scanner",
             install_hint="https://github.com/google/osv-scanner#installation",
+            version_args=("--version",),
+            min_version="2.0",
+            max_version="3",
         ),
         ToolSpec(
             name="nuclei",
@@ -128,6 +131,9 @@ TOOLS: dict[str, ToolSpec] = {
             binaries=("sqlmap",),
             docker_image=None,  # no official image; binary or `pip install sqlmap` only
             install_hint="pip install sqlmap  (or https://github.com/sqlmapproject/sqlmap)",
+            version_args=("--version",),
+            min_version="1.7",
+            max_version="2",
         ),
     )
 }

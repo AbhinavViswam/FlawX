@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from flawx.config import DEFAULT_EXCLUDE
 from flawx.core.redact import secret_digest
 from flawx.models import Category, Confidence, CoverageStatus, Severity
 from flawx.parsers.gitleaks import parse
@@ -313,7 +314,7 @@ def test_demo_gitleaks_finds_exactly_the_expected_findings() -> None:
     wanted = sorted(
         (e["rule_id"], e["path"]) for e in expected["expected"] if e.get("tool") == "gitleaks"
     )
-    result = runner.run(DEMO, exclude=["node_modules"], resolver=binary_only())
+    result = runner.run(DEMO, exclude=list(DEFAULT_EXCLUDE), resolver=binary_only())
     assert result.status is CoverageStatus.RAN, result.errors
     assert sorted((f.rule_id, f.location.path) for f in result.findings) == wanted
     assert all(FAKE_KEY not in f.model_dump_json() for f in result.findings)

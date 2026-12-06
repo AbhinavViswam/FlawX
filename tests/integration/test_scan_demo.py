@@ -66,7 +66,9 @@ def test_scan_demo_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
     scan = json.loads((out / "flawx-results.json").read_text(encoding="utf-8"))
     assert scan["grade"] == "F"
-    assert {c["unit"]: c["status"] for c in scan["coverage"]} == {
+    coverage_map = {c["unit"]: c["status"] for c in scan["coverage"]}
+    assert coverage_map.pop("osv") in ("ran", "skipped")  # Docker or binary optional
+    assert coverage_map == {
         "gitleaks": "ran",
         "gitleaks-history": "ran",  # the demo is a subfolder of the FlawX repo (FX-026)
         "trivy": "ran",
@@ -75,7 +77,9 @@ def test_scan_demo_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         "web-passive": "skipped",  # no --url given
         "zap-baseline": "skipped",  # no --url given
         "nuclei": "skipped",  # no --url given
+        "nuclei-intrusive": "skipped",  # deep profile + --url only
         "access-control": "skipped",  # deep profile + --url only
+        "sqlmap": "skipped",  # deep profile + --url only
         "trivy-image": "skipped",  # no --image given
         "zap-active": "skipped",  # deep profile + --url only
     }

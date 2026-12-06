@@ -50,6 +50,7 @@ from flawx.access.jwt import (
     weak_secret,
 )
 from flawx.access.openapi import load_spec, openapi_replays
+from flawx.access.redirect import open_redirect_findings
 from flawx.checks.code.routes import Route, route_map
 from flawx.checks.web.base import Page, WebClient, url_finding
 from flawx.checks.web.routes import concrete_path
@@ -413,6 +414,12 @@ def run(
         tests: list[tuple[str, Callable[[], tuple[list[Finding], str]]]] = [
             ("jwt", lambda: jwt_findings(tester, config, routes)),
             ("idor", lambda: _idor(tester, config, routes, code_roots, errors)),
+            (
+                "open-redirect",
+                lambda: open_redirect_findings(
+                    tester.get, tester.url, target, config, routes, code_roots
+                ),
+            ),
             # last: failed logins could trigger an IP block that would spoil the other tests
             ("rate-limit", lambda: rate_limit_findings(tester, routes)),
         ]

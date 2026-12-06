@@ -1,0 +1,204 @@
+name: "FlawX Security Scan"
+description: "Local-first web app security scanner (Opengrep, Gitleaks, Trivy, Nuclei, passive web checks) with SARIF upload and PR summary."
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  path:
+    description: "Project directory to scan (relative to the repository root)."
+    required: false
+    default: "."
+  profile:
+    description: "Scan profile: quick, standard, or deep."
+    required: false
+    default: "standard"
+  fail-on:
+    description: "Minimum severity that fails the check: critical, high, medium, low, or info."
+    required: false
+    default: "high"
+  config:
+    description: "Path to flawx.yml (optional)."
+    required: false
+    default: ""
+  url:
+    description: "Optional target URL to scan alongside code."
+    required: false
+    default: ""
+  i-own-this:
+    description: "Confirm active testing on owned domains (--i-own-this)."
+    required: false
+    default: "false"
+  formats:
+    description: "Comma-separated report formats (e.g. html,json,sarif,markdown)."
+    required: false
+    default: "html,json,sarif,markdown"
+  output-dir:
+    description: "Report output directory relative to the scanned path."
+    required: false
+    default: ".flawx"
+  image:
+    description: "Prebuilt FlawX Docker image (optional; builds docker/Dockerfile if omitted)."
+    required: false
+    default: ""
+  upload-sarif:
+    description: "Upload flawx-results.sarif to GitHub Code Scanning (needs security-events: write)."
+    required: false
+    default: "true"
+  pr-comment:
+    description: "Post flawx-summary.md as a PR comment on pull_request events (needs pull-requests: write)."
+    required: false
+    default: "true"
+
+outputs:
+  exit-code:
+    description: "Exit code returned by `flawx scan` (0 = pass, 1 = findings >= fail-on, 2 = error)."
+    value: ${{ steps.scan.outputs.exit_code }}
+  sarif-file:
+    description: "Path to flawx-results.sarif (when sarif format is enabled)."
+    value: ${{ steps.scan.outputs.sarif_file }}
+  html-file:
+    description: "Path to flawx-report.html (when html format is enabled)."
+    value: ${{ steps.scan.outputs.html_file }}
+  json-file:
+    description: "Path to flawx-results.json (when json format is enabled)."
+    value: ${{ steps.scan.outputs.json_file }}
+  markdown-file:
+    description: "Path to flawx-summary.md (when markdown format is enabled)."
+    value: ${{ steps.scan.outputs.markdown_file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Resolve FlawX container image
+      id: image
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_IMAGE: ${{ inputs.image }}
+      run: |
+        set -euo pipefail
+        if [[ -n "${INPUT_IMAGE}" ]]; then
+          echo "name=${INPUT_IMAGE}" >> "${GITHUB_OUTPUT}"
+          exit 0
+        fi
+        if [[ -f "${ACTION_PATH}/Dockerfile" ]]; then
+          dockerfile="${ACTION_PATH}/Dockerfile"
+          context="${ACTION_PATH}"
+        elif [[ -f "${ACTION_PATH}/../docker/Dockerfile" ]]; then
+          dockerfile="${ACTION_PATH}/../docker/Dockerfile"
+          context="${ACTION_PATH}/.."
+        else
+          echo "No inputs.image provided and no Dockerfile found." >&2
+          exit 2
+        fi
+        docker build -t flawx-action:local -f "${dockerfile}" "${context}"
+        echo "name=flawx-action:local" >> "${GITHUB_OUTPUT}"
+
+    - name: Run FlawX scan
+      id: scan
+      shell: bash
+      env:
+        FLAWX_IMAGE: ${{ steps.image.outputs.name }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_I_OWN_THIS: ${{ inputs.i-own-this }}
+        INPUT_FORMATS: ${{ inputs.formats }}
+        INPUT_OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        set -uo pipefail
+        args=(
+          scan "${INPUT_PATH}"
+          --profile "${INPUT_PROFILE}"
+          --fail-on "${INPUT_FAIL_ON}"
+          --output "${INPUT_OUTPUT_DIR}"
+          --no-save
+        )
+        IFS=',' read -ra fmts <<< "${INPUT_FORMATS}"
+        for fmt in "${fmts[@]}"; do
+          trimmed="$(echo "${fmt}" | xargs)"
+          if [[ -n "${trimmed}" ]]; then
+            args+=(--format "${trimmed}")
+          fi
+        done
+        if [[ -n "${INPUT_CONFIG}" ]]; then
+          args+=(--config "${INPUT_CONFIG}")
+        fi
+        if [[ -n "${INPUT_URL}" ]]; then
+          args+=(--url "${INPUT_URL}")
+        fi
+        if [[ "${INPUT_I_OWN_THIS}" == "true" ]]; then
+          args+=(--i-own-this)
+        fi
+
+        set +e
+        docker run --rm \
+          --user "$(id -u):$(id -g)" \
+          -e HOME=/tmp \
+          -e FLAWX_HOME=/tmp/.flawx \
+          -v "${GITHUB_WORKSPACE}:/workspace" \
+          -w /workspace \
+          "${FLAWX_IMAGE}" "${args[@]}"
+        code=$?
+        set -e
+
+        if [[ "${INPUT_OUTPUT_DIR}" == /* ]]; then
+          out_base="${INPUT_OUTPUT_DIR}"
+        elif [[ "${INPUT_PATH}" == "." || -z "${INPUT_PATH}" ]]; then
+          out_base="${INPUT_OUTPUT_DIR}"
+        else
+          out_base="${INPUT_PATH%/}/${INPUT_OUTPUT_DIR}"
+        fi
+
+        echo "exit_code=${code}" >> "${GITHUB_OUTPUT}"
+        echo "sarif_file=${out_base}/flawx-results.sarif" >> "${GITHUB_OUTPUT}"
+        echo "html_file=${out_base}/flawx-report.html" >> "${GITHUB_OUTPUT}"
+        echo "json_file=${out_base}/flawx-results.json" >> "${GITHUB_OUTPUT}"
+        echo "markdown_file=${out_base}/flawx-summary.md" >> "${GITHUB_OUTPUT}"
+
+        if [[ -f "${out_base}/flawx-summary.md" && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          cat "${out_base}/flawx-summary.md" >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: ${{ inputs.upload-sarif == 'true' && hashFiles(steps.scan.outputs.sarif_file) != '' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif_file }}
+        category: flawx
+
+    - name: Comment PR summary
+      if: ${{ inputs.pr-comment == 'true' && github.event_name == 'pull_request' && hashFiles(steps.scan.outputs.markdown_file) != '' }}
+      uses: actions/github-script@v7
+      env:
+        MARKDOWN_FILE: ${{ steps.scan.outputs.markdown_file }}
+      with:
+        script: |
+          const fs = require("fs");
+          const body = fs.readFileSync(process.env.MARKDOWN_FILE, "utf8");
+          const marker = "<!-- flawx-pr-summary -->";
+          const fullBody = `${marker}\n${body}`;
+          const { owner, repo } = context.repo;
+          const issue_number = context.issue.number;
+          const comments = await github.paginate(github.rest.issues.listComments, {
+            owner,
+            repo,
+            issue_number,
+            per_page: 100,
+          });
+          const existing = comments.find((c) => c.body && c.body.includes(marker));
+          if (existing) {
+            await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body: fullBody });
+          } else {
+            await github.rest.issues.createComment({ owner, repo, issue_number, body: fullBody });
+          }
+
+    - name: Enforce FlawX exit code
+      shell: bash
+      env:
+        SCAN_EXIT_CODE: ${{ steps.scan.outputs.exit_code }}
+      run: |
+        exit "${SCAN_EXIT_CODE}"

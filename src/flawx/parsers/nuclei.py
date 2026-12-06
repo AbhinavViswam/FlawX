@@ -24,6 +24,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from flawx.core.fingerprint import compute_fingerprint
 from flawx.core.redact import mask
@@ -79,7 +80,23 @@ def _cwes(classification: Mapping[str, Any]) -> list[int]:
     return sorted(found)
 
 
-def parse(output: str) -> NucleiParseResult:
+def _map_back(url: str, scanned_url: str | None, original_url: str | None) -> str:
+    if not scanned_url or not original_url:
+        return url
+    scanned, original, parts = urlsplit(scanned_url), urlsplit(original_url), urlsplit(url)
+    if parts.netloc.lower() == scanned.netloc.lower() and scanned.netloc != original.netloc:
+        return urlunsplit((parts.scheme, original.netloc, parts.path, parts.query, parts.fragment))
+    return url
+
+
+def parse(
+    output: str,
+    *,
+    scanned_url: str | None = None,
+    original_url: str | None = None,
+    umbrella: str = UMBRELLA_RULE,
+    source: str = SOURCE,
+) -> NucleiParseResult:
     result = NucleiParseResult()
     seen: set[str] = set()
     for number, line in enumerate(output.splitlines(), start=1):
@@ -88,7 +105,7 @@ def parse(output: str) -> NucleiParseResult:
             continue  # nuclei may print banners/progress on other lines
         try:
             record = json.loads(text)
-            finding = _finding(record)
+            finding = _finding(record, scanned_url, original_url, umbrella, source)
         except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             logger.warning("skipping nuclei line %d: %s", number, exc)
             result.errors.append(f"skipped nuclei line {number}: {exc}")
@@ -99,7 +116,13 @@ def parse(output: str) -> NucleiParseResult:
     return result
 
 
-def _finding(record: Mapping[str, Any]) -> Finding:
+def _finding(
+    record: Mapping[str, Any],
+    scanned_url: str | None = None,
+    original_url: str | None = None,
+    umbrella: str = UMBRELLA_RULE,
+    source: str = SOURCE,
+) -> Finding:
     if not isinstance(record, Mapping):
         raise TypeError("line is not an object")
     template = str(record["template-id"])
@@ -115,8 +138,9 @@ def _finding(record: Mapping[str, Any]) -> Finding:
         raise ValueError("no matched-at/host")
     if "://" not in url:
         url = f"https://{url}" if record.get("type") != "dns" else f"dns://{url}"
+    url = _map_back(url, scanned_url, original_url)
 
-    rule_id = TAKEOVER_RULE if "takeover" in tags else UMBRELLA_RULE
+    rule_id = TAKEOVER_RULE if "takeover" in tags and umbrella == UMBRELLA_RULE else umbrella
     severity = _SEVERITY.get(str(info.get("severity", "")).lower(), Severity.INFO)
     confidence = (
         Confidence.HIGH
@@ -156,6 +180,6 @@ def _finding(record: Mapping[str, Any]) -> Finding:
             or "Remove or restrict access to this resource, or update the affected software."
         ).strip()[:1500],
         references=[r for r in references if r.startswith("https://")][:5],
-        sources=[SOURCE],
+        sources=[source],
         extra={"nuclei_tags": tags[:20], **({"cve": cve} if cve else {})},
     )

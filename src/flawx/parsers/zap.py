@@ -117,6 +117,7 @@ def parse(
     scanned_url: str | None = None,
     original_url: str | None = None,
     umbrella: str = RULE_ID,
+    source: str = SOURCE,
 ) -> ZapParseResult:
     """`umbrella`: rule for alerts FlawX has no own check for (FX-WEB-026 baseline,
     FX-ACT-001 active scan, FX-060)."""
@@ -136,7 +137,7 @@ def parse(
             continue
         for index, alert in enumerate(site.get("alerts") or []):
             try:
-                found = _alert_findings(alert, scanned_url, original_url, umbrella)
+                found = _alert_findings(alert, scanned_url, original_url, umbrella, source)
             except (KeyError, TypeError, ValueError) as exc:
                 logger.warning("skipping zap alert %d: %s", index, exc)
                 result.errors.append(f"skipped zap alert {index}: {exc}")
@@ -184,6 +185,7 @@ def _alert_findings(
     scanned_url: str | None,
     original_url: str | None,
     umbrella: str = RULE_ID,
+    source: str = SOURCE,
 ) -> list[Finding]:
     """One finding per alert (per parameter for cookies/unmapped alerts), not one per URL."""
     if not isinstance(alert, Mapping):
@@ -242,7 +244,7 @@ def _alert_findings(
                 evidence=f"{shown}; {seen}" if shown else seen,
                 remediation=remediation[:1500],
                 references=references,
-                sources=[SOURCE],
+                sources=[source],
                 extra={
                     "zap_alert_ref": str(alert.get("alertRef", plugin)),
                     "zap_urls": len(unique),

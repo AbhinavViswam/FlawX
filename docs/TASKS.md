@@ -68,7 +68,7 @@ shared files can be done in parallel by different agents.
 | FX-044 | Exposed files, source maps, dir listing, verbose errors, methods (FX-WEB-009..011, 013, 014) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-045 | DNS/email (FX-WEB-021, 022, 024) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-046 | Nuclei adapter, curated safe template list (FX-WEB-023, 025) | FX-004 | done (Claude (Opus 5.5) 2026-12-05) |
-| FX-038 | Nuclei via Docker (mount a persistent templates volume like Trivy's cache) + optional FlawX templates in `rules/nuclei/` passed with `-t` alongside the community set | FX-046 | todo |
+| FX-038 | Nuclei via Docker (mount a persistent templates volume like Trivy's cache) + optional FlawX templates in `rules/nuclei/` passed with `-t` alongside the community set | FX-046 | done (Gemini 2026-12-06) |
 | FX-047 | ZAP baseline adapter (FX-WEB-026) | FX-004 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-048 | Client bundle analysis: secrets, internal URLs, outdated libs, SRI, mixed content (FX-WEB-017..020, FX-SEC-004) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
 | FX-049 | GraphQL introspection + Swagger exposure (FX-WEB-015, 016) | FX-040 | done (Claude (Opus 5.5) + sub-agents 2026-12-05) |
@@ -80,23 +80,26 @@ shared files can be done in parallel by different agents.
 |---|---|---|---|
 | FX-050 | Baseline file, new/existing/fixed diff, `.flawxignore` with expiry | FX-015 | done (Claude (Opus 5.5) 2026-12-04) |
 | FX-051 | Markdown PR summary (new findings only) | FX-050 | done (Claude (Opus 5.5) 2026-12-05) |
-| FX-052 | `action/action.yml` (to be published from a separate public repo by the human) + SARIF upload docs | FX-051, FX-053 | todo |
-| FX-053 | `docker/Dockerfile`: all tools preinstalled, pinned versions, non-root | FX-020 | todo |
+| FX-052 | `action/action.yml` (to be published from a separate public repo by the human) + SARIF upload docs | FX-051, FX-053 | done (Gemini 2026-12-06) |
+| FX-053 | `docker/Dockerfile`: all tools preinstalled, pinned versions, non-root | FX-020 | done (Gemini 2026-12-06) |
 | FX-054 | Pre-commit hook config (secrets + quick rules) | FX-020 | done (Claude (Opus 5.5) 2026-12-05) |
 
 ## M5: Deep & access control (v0.5)
 | ID | Task | Deps | Status |
 |---|---|---|---|
 | FX-060 | ZAP active scan + authenticated scanning (FX-ACT-001, 005) | FX-047, FX-005 | done (Claude (Opus 5.5) 2026-12-05) |
-| FX-080 | Seed the ZAP spider (baseline + active) with routes from the code map / OpenAPI / HAR, so query and POST endpoints get tested | FX-060, FX-064 | todo |
-| FX-061 | sqlmap adapter, `--deep` only (FX-ACT-003) | FX-005 | todo |
+| FX-080 | Seed the ZAP spider (baseline + active) with routes from the code map / OpenAPI / HAR, so query and POST endpoints get tested | FX-060, FX-064 | done (Gemini 2026-12-06) |
+| FX-081 | `zap-active` (`run_active`) should tag findings with `sources: ["zap-active"]` instead of `"zap-baseline"` (`parsers/zap.py`) | FX-060 | done (Gemini 2026-12-06) |
+| FX-061 | sqlmap adapter, `--deep` only (FX-ACT-003) | FX-005 | done (Gemini 2026-12-06) |
 | FX-062 | IDOR/BOLA two-session tester from OpenAPI or HAR (FX-AC-001..003) | FX-005 | done (Claude (Opus 5.5) 2026-12-05; HAR + route map, OpenAPI → FX-079) |
 | FX-079 | OpenAPI spec as a request source for the IDOR replay (GET operations, example/default parameter values) | FX-062 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-063 | JWT tampering + login rate-limit check (FX-AC-004, 005) | FX-005 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-064 | Route map for Express/Next.js + unauthenticated route inventory (FX-AC-006, FX-NX-002) | FX-014 | done (Claude (Opus 5.5) 2026-12-05; static map + `flawx routes`, runtime part → FX-078) |
 | FX-078 | FX-AC-006 runtime part: request each unauthenticated route from the map (GET/HEAD only, local targets) during `--url` scans and seed the URL checks with them | FX-064, FX-039 | done (Claude (Opus 5.5) 2026-12-05; seeding other checks → FX-065) |
 | FX-065 | Code↔runtime correlation (link URL findings to route handlers) | FX-064 | done (Claude (Opus 5.5) 2026-12-05) |
-| FX-066 | Nuclei intrusive templates + open redirect probing (FX-ACT-002, 004) | FX-046, FX-005 | todo |
+| FX-066 | Nuclei intrusive templates (FX-ACT-002; open redirect probing → FX-082) | FX-046, FX-005 | done (Gemini 2026-12-06) |
+| FX-082 | Open redirect parameter probing (FX-ACT-004, gated in `access-control`) | FX-005 | done (Gemini 2026-12-06) |
+| FX-083 | `test_demo_gitleaks_finds_exactly_the_expected_findings` should exclude `.flawx` (or use `DEFAULT_EXCLUDE`) so local demo reports don't trigger `FX-SEC-005` | FX-010 | done (Gemini 2026-12-06) |
 
 ## M6: Extras
 | ID | Task | Deps | Status |
@@ -105,7 +108,7 @@ shared files can be done in parallel by different agents.
 | FX-071 | `flawx fix --dry-run` safe patches (helmet, cookie flags, dep bumps) | FX-020 | done (Claude (Opus 5.5) 2026-12-05; `flawx fix` is always a dry run, ADR-021) |
 | FX-072 | SVG grade badge | FX-015 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-073 | Basic dependency reachability (is the package imported?) | FX-011 | done (Claude (Opus 5.5) 2026-12-05) |
-| FX-074 | osv-scanner adapter + malicious packages + typosquat + deprecated (FX-DEP-002, 003, 006, 007, 009) | FX-004 | todo |
+| FX-074 | osv-scanner adapter + malicious packages + typosquat + deprecated (FX-DEP-002, 003, 006, 007, 009) | FX-004 | done (Gemini 2026-12-06) |
 | FX-075 | `flawx watch` | FX-020 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-076 | Container image scan `--image` (FX-CT-007) | FX-011 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-077 | Show `extra.reachability` ("not imported") in the HTML report and dashboard finding page | FX-073 | done (Claude (Opus 5.5) 2026-12-05) |

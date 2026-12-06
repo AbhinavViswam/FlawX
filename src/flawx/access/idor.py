@@ -34,7 +34,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from flawx.checks.code.routes import Route
 from flawx.checks.web.base import Page, url_finding
@@ -60,6 +60,10 @@ OWASP_BFLA = (
 )
 
 
+SAFE_HAR_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+UNSAFE_HAR_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
 @dataclass(frozen=True)
 class Replay:
     path: str  # path + query, starting with "/"
@@ -67,14 +71,26 @@ class Replay:
     needs_auth: bool  # the source says a login is expected
 
 
-def load_har(path: Path, host: str) -> tuple[list[Replay], list[str]]:
-    """GET requests on `host` that answered 2xx in a HAR file. Never raises."""
+@dataclass(frozen=True)
+class HarRequest:
+    """One HTTP request extracted from a HAR recording (for ZAP spider seeding, FX-080)."""
+
+    method: str
+    path: str  # path + query, starting with "/"
+    body: str | None = None
+    content_type: str | None = None
+
+
+def _read_har_entries(
+    path: Path, host: str, methods: frozenset[str]
+) -> tuple[list[tuple[str, str, dict[str, Any]]], list[str]]:
+    """Read `(method, path, raw_request)` entries on `host` answering 2xx. Never raises."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         entries = data["log"]["entries"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return [], [f"cannot read HAR {path.name}: {exc}"]
-    replays: list[Replay] = []
+    matched: list[tuple[str, str, dict[str, Any]]] = []
     errors: list[str] = []
     for entry in entries if isinstance(entries, list) else []:
         try:
@@ -84,13 +100,58 @@ def load_har(path: Path, host: str) -> tuple[list[Replay], list[str]]:
         except (KeyError, TypeError, ValueError):
             errors.append("skipped a malformed HAR entry")
             continue
-        if request.get("method", "GET").upper() != "GET" or not 200 <= status < 300:
+        method = str(request.get("method", "GET")).upper()
+        if method not in methods or not 200 <= status < 300:
             continue
         if (url.hostname or "").lower() != host.lower():
             continue
         target = (url.path or "/") + (f"?{url.query}" if url.query else "")
-        replays.append(Replay(target, "har", needs_auth=True))
-    return list(dict.fromkeys(replays)), errors[:3]
+        matched.append((method, target, request))
+    return matched, errors[:3]
+
+
+def _har_body(request: dict[str, Any]) -> tuple[str | None, str | None]:
+    post_data = request.get("postData")
+    if not isinstance(post_data, dict):
+        return None, None
+    mime = str(post_data.get("mimeType") or "").split(";")[0].strip().lower() or None
+    text = post_data.get("text")
+    if isinstance(text, str) and text:
+        if mime is None and text.lstrip().startswith(("{", "[")):
+            mime = "application/json"
+        return text, mime
+    params = post_data.get("params")
+    if isinstance(params, list) and params:
+        pairs = [
+            (str(p["name"]), str(p.get("value", "")))
+            for p in params
+            if isinstance(p, dict) and p.get("name")
+        ]
+        if pairs:
+            return urlencode(pairs), mime or "application/x-www-form-urlencoded"
+    return None, None
+
+
+def load_har(path: Path, host: str) -> tuple[list[Replay], list[str]]:
+    """GET requests on `host` that answered 2xx in a HAR file. Never raises."""
+    entries, errors = _read_har_entries(path, host, frozenset({"GET"}))
+    replays = [Replay(target, "har", needs_auth=True) for _, target, _ in entries]
+    return list(dict.fromkeys(replays)), errors
+
+
+def load_har_requests(
+    path: Path, host: str, *, include_unsafe: bool = False
+) -> tuple[list[HarRequest], list[str]]:
+    """HTTP requests on `host` answering 2xx in a HAR file, keeping query and body (FX-080)."""
+    methods = SAFE_HAR_METHODS | UNSAFE_HAR_METHODS if include_unsafe else SAFE_HAR_METHODS
+    entries, errors = _read_har_entries(path, host, methods)
+    requests: list[HarRequest] = []
+    for method, target, raw_request in entries:
+        body, content_type = (
+            _har_body(raw_request) if method in UNSAFE_HAR_METHODS else (None, None)
+        )
+        requests.append(HarRequest(method, target, body=body, content_type=content_type))
+    return list(dict.fromkeys(requests)), errors
 
 
 def route_replays(routes: Iterable[Route]) -> list[Replay]:

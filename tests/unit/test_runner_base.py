@@ -260,7 +260,7 @@ def test_runner_base_unknown_version_still_used() -> None:
 
 
 def test_runner_base_tools_without_version_check() -> None:
-    resolved = resolver_with("0.0.1", docker=False).resolve(TOOLS["sqlmap"])
+    resolved = resolver_with("0.0.1", docker=False).resolve(TOOLS["zap"])
     assert resolved.mode is ToolMode.BINARY and resolved.note == ""
 
 

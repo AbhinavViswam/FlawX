@@ -46,9 +46,10 @@ flawx = "flawx.cli:app"
 [tool.hatch.build.targets.wheel]
 packages = ["src/flawx"]
 
-# FX-024: ship FlawX's Opengrep rules inside the package (runners/opengrep.default_rules_dir).
+# FX-024 / FX-038: ship FlawX's Opengrep and Nuclei rules inside the package.
 [tool.hatch.build.targets.wheel.force-include]
 "rules/opengrep" = "flawx/rules/opengrep"
+"rules/nuclei" = "flawx/rules/nuclei"
 
 [tool.ruff]
 line-length = 100

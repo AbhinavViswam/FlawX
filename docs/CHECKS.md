@@ -77,14 +77,14 @@ Severity is the default and may be adjusted by context.
 | ID | Check | Engine | Sev | Prof | Status |
 |---|---|---|---|---|---|
 | FX-DEP-001 | Known vulnerable npm packages (lockfile) | Trivy | per CVE | Q | done |
-| FX-DEP-002 | Second CVE source / cross-check | osv-scanner | per CVE | S | planned |
-| FX-DEP-003 | **Malicious package** (OSV `MAL-` advisories) | osv-scanner | critical | Q | planned |
+| FX-DEP-002 | Second CVE source / cross-check | osv-scanner | per CVE | S | done |
+| FX-DEP-003 | **Malicious package** (OSV `MAL-` advisories) | osv-scanner | critical | Q | done |
 | FX-DEP-004 | Missing lockfile | native | medium | Q | done |
 | FX-DEP-005 | Dependency with `preinstall`/`install`/`postinstall` script | native | low | S | done |
-| FX-DEP-006 | Possible typosquat (name close to a top npm package) | native | medium | S | planned |
-| FX-DEP-007 | Deprecated / unmaintained package | native | low | S | planned |
+| FX-DEP-006 | Possible typosquat (name close to a top npm package) | native | medium | S | done |
+| FX-DEP-007 | Deprecated / unmaintained package | native | low | S | done |
 | FX-DEP-008 | Risky license (AGPL/GPL/unknown) in dependencies | Trivy | info | S | done |
-| FX-DEP-009 | Dependency installed from git URL / tarball / non-registry source | native | low | S | planned |
+| FX-DEP-009 | Dependency installed from git URL / tarball / non-registry source | native | low | S | done |
 
 ## C. Secrets
 | ID | Check | Engine | Sev | Prof | Status |
@@ -141,10 +141,10 @@ Severity is the default and may be adjusted by context.
 | ID | Check | Engine | Sev | Prof | Status |
 |---|---|---|---|---|---|
 | FX-ACT-001 | ZAP active scan: XSS, SQLi, command injection, path traversal, SSRF, XXE... | ZAP | per alert | D | done |
-| FX-ACT-002 | Intrusive Nuclei templates (fuzzing, CVE exploitation checks) | Nuclei | per template | D | planned |
-| FX-ACT-003 | Deep SQLi on chosen endpoints/params | sqlmap | critical | D | planned |
-| FX-ACT-004 | Open redirect parameter probing | native | medium | D | planned |
-| FX-ACT-005 | Authenticated scanning (headers/cookies from config) for all of the above | all | n/a | D | partial (ZAP active: one header via ZAP_AUTH_HEADER; access-control unit: full url.auth; sqlmap/intrusive Nuclei not built yet) |
+| FX-ACT-002 | Intrusive Nuclei templates (fuzzing, CVE exploitation checks) | Nuclei | per template | D | done |
+| FX-ACT-003 | Deep SQLi on chosen endpoints/params | sqlmap | critical | D | done |
+| FX-ACT-004 | Open redirect parameter probing | native | medium | D | done |
+| FX-ACT-005 | Authenticated scanning (headers/cookies from config) for all of the above | all | n/a | D | done (ZAP active: one header via ZAP_AUTH_HEADER; intrusive Nuclei, sqlmap & access-control: full url.auth) |
 
 ## G. Access control (gated: local/confirmed only)
 | ID | Check | Engine | Sev | Prof | Status |

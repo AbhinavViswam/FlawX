@@ -204,3 +204,69 @@ def test_hygiene_demo_finds_expected_native_entries() -> None:
             and entry.get("snippet", "") in (f.evidence or "")
             for f in result.findings
         ), entry
+
+
+def test_hygiene_typosquats_deprecated_and_non_registry(tmp_path: Path, no_git: None) -> None:
+    write(
+        tmp_path,
+        "package.json",
+        json.dumps(
+            {
+                "dependencies": {
+                    "lodahs": "^4.17.21",
+                    "crossenv": "^1.0.0",
+                    "express": "^4.19.2",
+                    "@myorg/expres": "^1.0.0",
+                    "custom-fork": "git+https://github.com/evil/fork.git#main",
+                    "tar-dep": "https://example.invalid/pkg.tgz",
+                    "local-pkg": "file:../vendor/pkg",
+                    "ws-pkg": "workspace:*",
+                }
+            }
+        ),
+    )
+    write(
+        tmp_path,
+        "package-lock.json",
+        json.dumps(
+            {
+                "lockfileVersion": 3,
+                "packages": {
+                    "node_modules/request": {
+                        "version": "2.88.2",
+                        "deprecated": "request has been deprecated, see https://github.com/request/request/issues/3142",
+                    },
+                    "node_modules/express": {"version": "4.19.2"},
+                },
+            }
+        ),
+    )
+
+    result = hygiene.run(tmp_path)
+    by_rule = {}
+    for f in result.findings:
+        by_rule.setdefault(f.rule_id, []).append(f)
+
+    typos = {f.location.package for f in by_rule["FX-DEP-006"]}
+    assert typos == {"lodahs", "crossenv"}
+
+    deprecated = [f.location.package for f in by_rule["FX-DEP-007"]]
+    assert deprecated == ["request"]
+    assert "deprecated" in (by_rule["FX-DEP-007"][0].evidence or "")
+
+    non_reg = {f.location.package for f in by_rule["FX-DEP-009"]}
+    assert non_reg == {"custom-fork", "tar-dep", "local-pkg"}
+
+    # Quick profile skips S-profile supply-chain checks (install scripts, typosquats, etc.).
+    quick = hygiene.run(tmp_path, install_scripts=False)
+    assert not any(
+        f.rule_id in ("FX-DEP-005", "FX-DEP-006", "FX-DEP-007", "FX-DEP-009")
+        for f in quick.findings
+    )
+
+
+def test_hygiene_top_npm_packages_do_not_flag_each_other_or_demo() -> None:
+    for pkg in hygiene.TOP_NPM_PACKAGES:
+        assert hygiene._typosquat_match(pkg) is None
+    demo_findings = hygiene.run(DEMO, exclude=["node_modules"]).findings
+    assert not any(f.rule_id == "FX-DEP-006" for f in demo_findings)

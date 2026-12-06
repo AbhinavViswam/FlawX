@@ -298,7 +298,7 @@ def test_orchestrator_default_units_include_opengrep_and_gitleaks() -> None:
 def test_orchestrator_scan_units_skips_missing_opengrep(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for module in ("opengrep", "gitleaks", "trivy"):
+    for module in ("opengrep", "gitleaks", "trivy", "osv"):
         monkeypatch.setattr(
             f"flawx.runners.{module}.ToolResolver",
             lambda: ToolResolver(which=lambda name: None, use_docker=False),
@@ -310,11 +310,14 @@ def test_orchestrator_scan_units_skips_missing_opengrep(
         "gitleaks",
         "gitleaks-history",
         "trivy",
+        "osv",
         "project-hygiene",
         "web-passive",
         "zap-baseline",
         "nuclei",
+        "nuclei-intrusive",
         "access-control",
+        "sqlmap",
         "trivy-image",
         "zap-active",
     }
