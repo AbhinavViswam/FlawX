@@ -608,6 +608,10 @@ def create_app(
         resp.status_code = status_code
         return resp
 
+    @app.get("/guide", response_class=HTMLResponse)
+    def guide_page() -> HTMLResponse:
+        return render("guide.html.j2", demo_app_path=_find_demo_app(), active_nav="guide")
+
     @app.get("/tools", response_class=HTMLResponse)
     def tools_page() -> HTMLResponse:
         return _render_tools()

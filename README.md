@@ -84,6 +84,10 @@ flawx ui                     # opens http://127.0.0.1:7878 in your browser; Ctrl
 flawx ui --port 8000 --no-browser
 ```
 
+**New here?** Open **How to use** in the dashboard sidebar, or read [docs/USER_GUIDE.md](docs/USER_GUIDE.md), for a step-by-step walkthrough:
+install, set up the tools, scan the bundled demo app, triage findings, download reports, and
+try every page.
+
 - **First-run wizard:** empty history walks you through checking external tools, scanning the bundled demo app (or your folder), and reading grades and findings. Reopen it anytime from **About** in the sidebar.
 - **Run & cancel scans (`/scan`):** scan a project folder, target URLs, or container images with `quick`/`standard`/`deep` profiles, custom report formats, custom `flawx.yml`, explicit **I own this target** authorization (ADR-006), live per-unit progress, and one-click **Cancel**.
 - **Findings triage & reports (`/scans/{id}`):** inspect interactive trend charts per project, paginate and filter findings by severity, category checkboxes, tool, status, or text, inspect redacted terminal evidence, ignore rules with reasons/expiry into `.flawxignore`, and download **HTML, JSON, SARIF, Markdown**, or **SVG grade badges**.

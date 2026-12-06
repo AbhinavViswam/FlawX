@@ -41,6 +41,7 @@
         </ul>
         <div class="nav-section">System</div>
         <ul class="nav-list">
+          <li><a class="nav-link{% if active_nav|default('') == 'guide' %} is-active{% endif %}" href="/guide">How to use</a></li>
           <li>
             {% call ui.modal("About FlawX", "About", trigger_class="nav-link nav-btn") %}
               <p><strong>FlawX v{{ version }}</strong> — local-first open-source web security scanner.</p>

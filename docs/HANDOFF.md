@@ -1393,3 +1393,22 @@ human reviews the look before FX-085..FX-092 start.
 **New deps / pinned tool versions:** None.
 **Gotchas:** On Windows, spawning the `.venv\Scripts\python.exe` wrapper shim reports only ~4 MB for the shim itself, so RSS measurements must target the actual Python interpreter process hosting uvicorn.
 **Next:** Milestone M7 (`FX-084`–`FX-093`) is complete. Human can capture dashboard screenshots into `docs/img/` and optionally test a live tool install from `/tools`.
+
+## 2026-12-06 · Claude (Opus 5.5) · Task(s): user guide (docs only)
+**Done:** Added `docs/USER_GUIDE.md` (step-by-step dashboard walkthrough for users/testers) and a pointer to it in README's Dashboard section.
+**In progress / unfinished:** None. Only FX-070 (deferred by the human) remains `todo`.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅.
+**New deps / pinned tool versions:** None.
+**Gotchas:** A stray file named `''` (contents: "Access denied. Option -c requires administrative privileges.") is committed at `demo/vulnerable-express/''` since commit 0373d7d; it looks like an accidental shell redirect. Left for the human to remove.
+**Next:** Human tests the UI with docs/USER_GUIDE.md and captures screenshots into `docs/img/`.
+
+## 2026-12-06 · Claude (Opus 5.5) · Task(s): FX-094
+**Done:**
+- New page `GET /guide` ("How to use", `templates/guide.html.j2`): the user walkthrough from `docs/USER_GUIDE.md` as 12 linked sections, with the detected demo app path filled in. Linked from the sidebar (System section) and the first-run wizard header.
+- `_ui.html.j2` `card` macro gained an optional `id` (additive) for in-page anchors; small `.guide-step` / `.guide-toc` rules in `flawx.css` (static assets now 153,120 B of the 153,600 B budget, so little room is left).
+- `tests/unit/test_dashboard_guide.py`: page renders, every contents link has a target, every in-app link returns 200, sidebar link is marked active.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1071 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** The guide text lives in two places (`docs/USER_GUIDE.md` and `guide.html.j2`); keep them in sync when UI labels change.
+**Next:** Human tests the UI via **How to use**. Only FX-070 (deferred) remains.

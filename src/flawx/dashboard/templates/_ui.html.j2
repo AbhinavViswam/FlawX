@@ -13,8 +13,8 @@
   {%- endif -%}
 {% endmacro %}
 
-{% macro card(title=None, extra_class="") %}
-<section class="card{% if extra_class %} {{ extra_class }}{% endif %}">
+{% macro card(title=None, extra_class="", id=None) %}
+<section class="card{% if extra_class %} {{ extra_class }}{% endif %}"{% if id %} id="{{ id }}"{% endif %}>
   {% if title %}<h2>{{ title }}</h2>{% endif %}
   {{ caller() }}
 </section>

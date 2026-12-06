@@ -1,0 +1,142 @@
+{% extends "base.html.j2" %}
+{% import "_ui.html.j2" as ui %}
+{% block title %}FlawX: how to use{% endblock %}
+{% block content %}
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/">dashboard</a> / how to use</p>
+<div class="page-head">
+  <div>
+    <h1>How to use FlawX</h1>
+    <div class="muted">A step-by-step walkthrough of every page. Follow it in order the first time.</div>
+  </div>
+  {{ ui.button("Start a scan", href="/scan") }}
+</div>
+
+{{ ui.alert("info", "Everything runs on this machine (127.0.0.1). Nothing is uploaded. Only scan systems you own or are allowed to test.") }}
+
+{% call ui.card("Contents", extra_class="guide-toc") %}
+<ol>
+  <li><a href="#tools">Set up the scanners</a></li>
+  <li><a href="#first-scan">Your first scan: the demo app</a></li>
+  <li><a href="#triage">Read and triage findings</a></li>
+  <li><a href="#reports">Download reports</a></li>
+  <li><a href="#cancel">Cancel a scan</a></li>
+  <li><a href="#url">Scan a running website</a></li>
+  <li><a href="#image">Scan a container image</a></li>
+  <li><a href="#projects">Projects: trend, routes, ignores, baseline, fix patch</a></li>
+  <li><a href="#watch">Watch mode</a></li>
+  <li><a href="#settings">Settings (flawx.yml)</a></li>
+  <li><a href="#look">Theme and About</a></li>
+  <li><a href="#trouble">Troubleshooting</a></li>
+</ol>
+{% endcall %}
+
+{% call ui.card("1. Set up the scanners", extra_class="guide-step", id="tools") %}
+<ol>
+  <li>Open <a href="/tools">Tools</a>. The table shows each scanner as found or missing, with its version and how it was found.</li>
+  <li>For each missing tool click <strong>Download and install</strong>. The download is checked against a pinned SHA-256 checksum before it is unpacked into <code>~/.flawx/tools/</code>. Your PATH is not changed.</li>
+  <li>Click <strong>Re-check</strong>. The tool should now show as found.</li>
+  <li>The <strong>Docker Desktop</strong> card shows whether Docker is installed and running. FlawX never installs Docker; use <strong>Get Docker Desktop</strong> if you need it (only for ZAP and image scans).</li>
+  <li>Optional: <strong>ZAP image</strong>, <strong>Nuclei templates</strong> and <strong>Trivy DB</strong> download their data ahead of time.</li>
+</ol>
+<p class="muted">Only one heavy job (a scan or an install) runs at a time. A "busy" message is expected if you start a second one.</p>
+{% endcall %}
+
+{% call ui.card("2. Your first scan: the demo app", extra_class="guide-step", id="first-scan") %}
+<p>FlawX ships a <strong>deliberately vulnerable</strong> demo app for testing. All of its secrets are fake.</p>
+<ol>
+  <li>Go to <a href="/scan">New scan</a> → <strong>Folder</strong>, enter
+    {% if demo_app_path %}<code>{{ demo_app_path }}</code>{% else %}the full path to <code>demo/vulnerable-express</code>{% endif %},
+    choose profile <strong>quick</strong> and start the scan.</li>
+  <li>A live progress page lists each scan unit (code, secrets, dependencies…) as it finishes.</li>
+  <li>When it's done you land on the result page. Expect a <strong>low grade (D or F)</strong> with findings such as SQL injection, command injection, a hardcoded AWS key, a committed <code>.env</code> and private key, and Dockerfile problems.</li>
+</ol>
+{% endcall %}
+
+{% call ui.card("3. Read and triage findings", extra_class="guide-step", id="triage") %}
+<ol>
+  <li>Filter by <strong>Severity</strong>, <strong>Category</strong>, <strong>Tool</strong> or <strong>Status</strong>, or type in <strong>Search</strong> (try <code>sql</code>). 50 findings show per page.</li>
+  <li>Click a finding to see <strong>What it is</strong>, <strong>Location</strong>, <strong>Evidence</strong> (secrets are masked), <strong>How to fix it</strong>, CWE/OWASP, references and reachability.</li>
+  <li>To accept a risk or mark a false positive, fill in a <strong>Reason</strong> (and optionally an <strong>Expires date</strong>) on the finding page. A line is added to <code>.flawxignore</code> in the project folder.</li>
+</ol>
+{% endcall %}
+
+{% call ui.card("4. Download reports", extra_class="guide-step", id="reports") %}
+<p>On a scan result page, use the <strong>Download</strong> buttons:</p>
+{% call ui.table_wrap() %}
+<table>
+  <thead><tr><th>Format</th><th>Use it for</th></tr></thead>
+  <tbody>
+    <tr><td>HTML</td><td>A standalone report to share or open offline</td></tr>
+    <tr><td>JSON</td><td>Scripts and other tools</td></tr>
+    <tr><td>SARIF</td><td>GitHub code scanning</td></tr>
+    <tr><td>Markdown</td><td>A PR comment with new findings only</td></tr>
+    <tr><td>Badge</td><td>An SVG grade badge for your README (<strong>Copy badge Markdown</strong> copies the snippet)</td></tr>
+  </tbody>
+</table>
+{% endcall %}
+{% endcall %}
+
+{% call ui.card("5. Cancel a scan", extra_class="guide-step", id="cancel") %}
+<p>Start a <strong>standard</strong> or <strong>deep</strong> scan, then click <strong>Cancel</strong> on the progress page. The scan stops after the unit that is running.</p>
+{% endcall %}
+
+{% call ui.card("6. Scan a running website", extra_class="guide-step", id="url") %}
+<ol>
+  <li>Start the demo app in a terminal (needs Node): <code>cd demo/vulnerable-express</code>, <code>npm install --ignore-scripts</code>, <code>npm start</code>.</li>
+  <li>Go to <a href="/scan">New scan</a> → <strong>URL</strong>, enter <code>http://localhost:3000</code>, pick <strong>standard</strong> and start.</li>
+  <li>Expect missing security headers, permissive CORS, cookie flags, an exposed <code>/.env</code> and source maps, plus ZAP and Nuclei results if Docker and Nuclei are available.</li>
+  <li>Local addresses are always allowed. For any other site, active and intrusive tests are <strong>skipped</strong> unless you tick <strong>I own this target</strong>.</li>
+  <li>The <strong>deep</strong> profile adds access-control tests. Give two test users under <strong>Advanced</strong> as <code>Authorization: Bearer ${FLAWX_TOKEN}</code>; real tokens stay in environment variables.</li>
+</ol>
+{% endcall %}
+
+{% call ui.card("7. Scan a container image", extra_class="guide-step", id="image") %}
+<p>Build or pick a local image (for example <code>docker build -t flawx-demo demo/vulnerable-express</code>), then go to <a href="/scan">New scan</a> → <strong>Image</strong> and enter its name. FlawX never pulls images; the image must already exist locally.</p>
+{% endcall %}
+
+{% call ui.card("8. Projects", extra_class="guide-step", id="projects") %}
+<p>Open <a href="/projects">Projects</a> and click a project.</p>
+<ul>
+  <li><strong>Trend:</strong> appears after two or more scans of the same project.</li>
+  <li><strong>Detected HTTP routes:</strong> Express and Next.js routes, with a filter for routes where no auth check was found.</li>
+  <li><strong>.flawxignore:</strong> lists your ignores with reason and expiry; remove them here.</li>
+  <li><strong>Baseline:</strong> accept today's findings; later scans split results into new, existing and fixed.</li>
+  <li><strong>Generate fix patch:</strong> previews a diff you can copy or download. FlawX never edits your files; apply it yourself with <code>git apply</code>.</li>
+</ul>
+{% endcall %}
+
+{% call ui.card("9. Watch mode", extra_class="guide-step", id="watch") %}
+<p>On a project page turn <strong>Watch</strong> on. When you save a file in that project, a quick re-scan runs within a few seconds and shows new or fixed findings. The "Watching" bar stays visible on every page; click <strong>Stop</strong> to end it. It also stops when you close <code>flawx ui</code>.</p>
+{% endcall %}
+
+{% call ui.card("10. Settings (flawx.yml)", extra_class="guide-step", id="settings") %}
+<ol>
+  <li>Open <a href="/settings">Settings</a> and load a project folder.</li>
+  <li>Change fields (profile, excludes, URL auth, image targets…) or use the raw YAML editor. Preview shows a diff before anything is saved.</li>
+  <li>Invalid YAML is rejected. Plain secrets are refused: write <code>${FLAWX_TOKEN}</code> and set the value as an environment variable.</li>
+  <li>Click <strong>Save flawx.yml</strong> to write the file into the project folder.</li>
+</ol>
+{% endcall %}
+
+{% call ui.card("11. Theme and About", extra_class="guide-step", id="look") %}
+<p>Switch <strong>System / Dark / Light</strong> at the bottom of the sidebar; the choice is remembered. <strong>About</strong> shows the version and database location, and can reopen the first-run wizard.</p>
+{% endcall %}
+
+{% call ui.card("12. Troubleshooting", extra_class="guide-step", id="trouble") %}
+{% call ui.table_wrap() %}
+<table>
+  <thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+  <tbody>
+    <tr><td>Nothing was scanned (no tools found)</td><td>Install tools on <a href="/tools">Tools</a>, then <strong>Re-check</strong></td></tr>
+    <tr><td>Install fails with a checksum error</td><td>The download was corrupted or changed. Retry; never bypass it</td></tr>
+    <tr><td>ZAP unavailable</td><td>Start Docker Desktop, pull the <strong>ZAP image</strong> on Tools, <strong>Re-check</strong></td></tr>
+    <tr><td>"Busy" when starting a scan</td><td>Another scan or install is running; wait or <strong>Cancel</strong> it</td></tr>
+    <tr><td>Port 7878 in use</td><td>Start with <code>flawx ui --port 8000</code></td></tr>
+    <tr><td>Trivy is slow the first time</td><td>It downloads its database once; use <strong>Trivy DB</strong> on Tools beforehand</td></tr>
+    <tr><td>Active tests skipped on a public site</td><td>Expected. Tick <strong>I own this target</strong> only for sites you own</td></tr>
+  </tbody>
+</table>
+{% endcall %}
+<p class="muted">The terminal commands (<code>flawx scan</code>, <code>flawx doctor</code>, <code>flawx watch</code>…) still work. The same guide is in <code>docs/USER_GUIDE.md</code>.</p>
+{% endcall %}
+{% endblock %}

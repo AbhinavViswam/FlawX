@@ -126,3 +126,4 @@ shared files can be done in parallel by different agents.
 | FX-091 | Watch toggle (one watcher, interval >= 2 s, stops on shutdown) ([§FX-091](UI_PLAN.md#fx-091-watch-toggle)) | FX-090 | done (Gemini 2026-12-06) |
 | FX-092 | First-run wizard (tools, installs, demo scan) ([§FX-092](UI_PLAN.md#fx-092-first-run-wizard)) | FX-086, FX-088 | done (Gemini 2026-12-06) |
 | FX-093 | Resource budget tests (lazy imports, idle threads, asset size) + README/ARCHITECTURE docs ([§FX-093](UI_PLAN.md#fx-093-resource-budget-checks-and-docs)) | FX-084..FX-092 | done (Gemini 2026-12-06) |
+| FX-094 | In-app "How to use" guide page (`/guide`, sidebar link) mirroring `docs/USER_GUIDE.md` | FX-093 | done (Claude 2026-12-06) |
