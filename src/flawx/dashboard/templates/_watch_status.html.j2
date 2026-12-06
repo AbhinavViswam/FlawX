@@ -1,0 +1,67 @@
+{% import "_ui.html.j2" as ui %}
+{% set watching_here = watch.running and watch.project_root and (watch.project_root|string == project_root) %}
+<div id="watch-status" class="card"{% if watching_here %} hx-get="/watch/status?path={{ project_root|urlencode }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <div class="page-head">
+    <h2>
+      Watch mode
+      {% if watching_here %}{{ ui.status_pill("running") }}{% endif %}
+    </h2>
+    <div class="actions">
+      {% if watching_here %}
+      <form class="inline-form" method="post" action="/watch/stop">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="path" value="{{ project_root }}">
+        {{ ui.button("Stop watching", kind="danger", type="submit", size="sm") }}
+      </form>
+      {% else %}
+      <form class="inline-form" method="post" action="/watch/start">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="path" value="{{ project_root }}">
+        {{ ui.button("Watch this project", kind="secondary", type="submit", size="sm") }}
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% if watch.error and (watching_here or (watch.project_root and watch.project_root|string == project_root)) %}
+    {{ ui.alert("error", watch.error) }}
+  {% endif %}
+  {% if watching_here %}
+    <p class="muted mono">
+      Watching every {{ "%.0f"|format(watch.interval_s) }} s (quick profile) · {{ watch.run_count }} run{% if watch.run_count != 1 %}s{% endif %}
+      {% if watch.last_run_at %} · last scan {{ watch.last_run_at.strftime("%H:%M:%S") }} UTC{% endif %}
+    </p>
+    {% if watch.changed %}
+    <p class="muted mono">Changed: {{ watch.changed|join(", ") }}</p>
+    {% endif %}
+    <div class="scan-form-grid">
+      <div>
+        <h3>New since last run ({{ watch.appeared|length }})</h3>
+        {% if watch.appeared %}
+        <ul>
+          {% for f in watch.appeared[:10] %}
+          <li>{{ ui.severity_badge(f.severity) }} <code>{{ f.rule_id }}</code> — {{ f.title }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No new findings.</p>
+        {% endif %}
+      </div>
+      <div>
+        <h3>Fixed since last run ({{ watch.resolved|length }})</h3>
+        {% if watch.resolved %}
+        <ul>
+          {% for f in watch.resolved[:10] %}
+          <li>{{ ui.severity_badge(f.severity) }} <code>{{ f.rule_id }}</code> — {{ f.title }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No findings resolved yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  {% elif watch.running %}
+    <p class="muted">Currently watching <code>{{ watch.project_root }}</code>. Starting here will switch the watcher.</p>
+  {% else %}
+    <p class="muted">Auto-runs a quick code scan whenever files change (nothing saved to scan history).</p>
+  {% endif %}
+</div>

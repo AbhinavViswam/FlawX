@@ -1,81 +1,104 @@
 {% extends "base.html.j2" %}
+{% import "_ui.html.j2" as ui %}
 {% block title %}FlawX: {{ f.title }}{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/">History</a> › <a href="/scans/{{ scan.id|urlencode }}">Scan {{ scan.started_at.strftime("%Y-%m-%d %H:%M") }}</a> › Finding</p>
-<h1><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span> {{ f.title }}</h1>
-<p class="loc"><code>{{ location }}</code></p>
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/scans">scans</a> / <a href="/scans/{{ scan.id|urlencode }}">scan {{ scan.started_at.strftime("%Y-%m-%d %H:%M") }}</a> / {{ f.rule_id }}</p>
+<div class="page-head">
+  <div>
+    <h1>{{ ui.severity_badge(f.severity) }} {{ f.title }}</h1>
+    <p class="loc"><code>{{ location }}</code></p>
+  </div>
+</div>
 
-<section class="card">
-  <h2>What it is</h2>
-  <p>{{ f.description }}</p>
-  {% if f.evidence %}<h3>Evidence</h3><pre>{{ f.evidence }}</pre>{% endif %}
-  <h2>How to fix it</h2>
-  <p>{{ f.remediation }}</p>
-</section>
+{% if notice %}{{ ui.alert("notice", notice) }}{% endif %}
+<div class="triage-grid">
+  <div class="triage-main">
+    {% call ui.card() %}
+      <h2>What it is</h2>
+      <p>{{ f.description }}</p>
+      {% if f.evidence %}
+      <h3>Evidence</h3>
+      <div class="term-block">
+        <div class="term-bar">
+          <span>evidence · {{ f.rule_id }}</span>
+          {{ ui.copy_button(label="Copy snippet", target_id="finding-evidence") }}
+        </div>
+        <pre id="finding-evidence">{{ f.evidence }}</pre>
+      </div>
+      {% endif %}
+      <h2>How to fix it</h2>
+      <p>{{ f.remediation }}</p>
+    {% endcall %}
 
-{% if notice %}<p class="notice">{{ notice }}</p>{% endif %}
-<section class="card triage">
-  <h2>Ignore</h2>
-  {% if ignore_rule %}
-  <p>This finding is ignored by <code>.flawxignore</code> line {{ ignore_rule.line }}{% if ignore_rule.reason %}: <i>{{ ignore_rule.reason }}</i>{% endif %}{% if ignore_rule.expires %} (until {{ ignore_rule.expires.isoformat() }}){% endif %}.</p>
-  <p class="muted">To stop ignoring it, delete that line from <code>{{ project_root }}\.flawxignore</code>.</p>
-  {% elif project_root %}
-  {% if error %}<p class="error">{{ error }}</p>{% endif %}
-  <form method="post" action="/scans/{{ scan.id|urlencode }}/findings/{{ f.fingerprint }}/ignore" class="ignore-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <fieldset>
-      <legend>What to ignore</legend>
-      {% for value, label in scopes %}
-      <label><input type="radio" name="scope" value="{{ value }}"{% if loop.first %} checked{% endif %}> {{ label }}</label>
-      {% endfor %}
-    </fieldset>
-    <fieldset>
-      <legend>Why</legend>
-      <label><input type="radio" name="kind" value="accepted" checked> Accepted risk</label>
-      <label><input type="radio" name="kind" value="false-positive"> False positive</label>
-      <input type="text" name="reason" maxlength="300" required placeholder="e.g. test data only, never deployed">
-    </fieldset>
-    <fieldset>
-      <legend>Expires (optional)</legend>
-      <input type="date" name="expires" min="{{ min_expiry }}">
-    </fieldset>
-    <button type="submit" class="button">Ignore</button>
-  </form>
-  <p class="muted">Adds a rule to <code>{{ project_root }}\.flawxignore</code>. Commit that file to share it with your team. It applies from the next scan.</p>
-  {% else %}
-  <p class="muted">The scanned folder no longer exists, so this finding can't be ignored from here.</p>
-  {% endif %}
-</section>
+    {% call ui.card(title="Ignore", extra_class="triage") %}
+      {% if ignore_rule %}
+      <p>This finding is ignored by <code>.flawxignore</code> line {{ ignore_rule.line }}{% if ignore_rule.reason %}: <i>{{ ignore_rule.reason }}</i>{% endif %}{% if ignore_rule.expires %} (until {{ ignore_rule.expires.isoformat() }}){% endif %}.</p>
+      <p class="muted">To stop ignoring it, delete that line from <code>{{ project_root }}\.flawxignore</code>.</p>
+      {% elif project_root %}
+      {% if error %}{{ ui.alert("error", error) }}{% endif %}
+      <form method="post" action="/scans/{{ scan.id|urlencode }}/findings/{{ f.fingerprint }}/ignore" class="ignore-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <fieldset>
+          <legend>What to ignore</legend>
+          {% for value, label in scopes %}
+          <label><input type="radio" name="scope" value="{{ value }}"{% if loop.first %} checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+        </fieldset>
+        <fieldset>
+          <legend>Why</legend>
+          <label><input type="radio" name="kind" value="accepted" checked> Accepted risk</label>
+          <label><input type="radio" name="kind" value="false-positive"> False positive</label>
+          <label class="sr-only" for="ignore-reason">Reason</label>
+          <input id="ignore-reason" type="text" name="reason" maxlength="300" required placeholder="e.g. test data only, never deployed">
+        </fieldset>
+        <fieldset>
+          <legend>Expires (optional)</legend>
+          <label class="sr-only" for="ignore-expires">Expires date</label>
+          <input id="ignore-expires" type="date" name="expires" min="{{ min_expiry }}">
+        </fieldset>
+        {{ ui.button("Ignore", type="submit") }}
+      </form>
+      <p class="muted">Adds a rule to <code>{{ project_root }}\.flawxignore</code>. Commit that file to share it with your team. It applies from the next scan.</p>
+      {% else %}
+      <p class="muted">The scanned folder no longer exists, so this finding can't be ignored from here.</p>
+      {% endif %}
+    {% endcall %}
+  </div>
 
-<section class="card">
-  <dl>
-    <dt>Rule</dt><dd>{{ f.rule_id }}{% if f.tool_rule_id %} ({{ f.tool_rule_id }}){% endif %}</dd>
-    <dt>Found by</dt><dd>{{ f.sources|join(", ") }}</dd>
-    <dt>Confidence</dt><dd>{{ f.confidence.value }} · risk {{ risk }}</dd>
-    {% if f.extra.get("reachability") == "not-imported" %}<dt>Reachability</dt><dd>package is never imported by this project's code (confidence lowered one step)</dd>{% elif f.extra.get("reachability") == "imported" %}<dt>Reachability</dt><dd>package is imported by this project's code</dd>{% endif %}
-    {% if f.extra.get("handler") %}<dt>Handled in code</dt><dd>{{ f.extra.get("route", "") }} at {{ f.extra["handler"] }}{% if f.extra.get("confirmed_by") %} (confirmed by code finding {{ f.extra["confirmed_by"] | join(", ") }}){% endif %}</dd>{% endif %}{% if f.extra.get("confirmed_at") %}<dt>Confirmed at runtime</dt><dd>{{ f.extra["confirmed_at"] | join(", ") }}</dd>{% endif %}
-    <dt>Category</dt><dd>{{ f.category.value }}</dd>
-    <dt>Status</dt><dd>{{ f.status.value }}</dd>
-    {% if f.cwe %}<dt>CWE</dt><dd>{% for c in f.cwe %}<a href="https://cwe.mitre.org/data/definitions/{{ c }}.html" rel="noopener noreferrer">CWE-{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
-    {% if f.owasp %}<dt>OWASP</dt><dd>{{ f.owasp|join(", ") }}</dd>{% endif %}
-    {% if links %}<dt>References</dt><dd>{% for url, safe in links %}{% if safe %}<a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a>{% else %}{{ url }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
-    <dt>Fingerprint</dt><dd><code>{{ f.fingerprint }}</code></dd>
-  </dl>
-</section>
+  <aside class="triage-side">
+    {% call ui.card(title="Details") %}
+      <dl class="meta-grid">
+        <dt>Rule</dt><dd class="mono">{{ f.rule_id }}{% if f.tool_rule_id %} ({{ f.tool_rule_id }}){% endif %}</dd>
+        <dt>Found by</dt><dd class="mono">{{ f.sources|join(", ") }}</dd>
+        <dt>Confidence</dt><dd class="mono">{{ f.confidence.value }} · risk {{ risk }}</dd>
+        {% if f.extra.get("reachability") == "not-imported" %}<dt>Reachability</dt><dd>package is never imported by this project's code (confidence lowered one step)</dd>{% elif f.extra.get("reachability") == "imported" %}<dt>Reachability</dt><dd>package is imported by this project's code</dd>{% endif %}
+        {% if f.extra.get("handler") %}<dt>Handled in code</dt><dd>{{ f.extra.get("route", "") }} at {{ f.extra["handler"] }}{% if f.extra.get("confirmed_by") %} (confirmed by code finding {{ f.extra["confirmed_by"] | join(", ") }}){% endif %}</dd>{% endif %}{% if f.extra.get("confirmed_at") %}<dt>Confirmed at runtime</dt><dd>{{ f.extra["confirmed_at"] | join(", ") }}</dd>{% endif %}
+        <dt>Category</dt><dd>{{ f.category.value }}</dd>
+        <dt>Status</dt><dd>{{ ui.status_pill(f.status) }}</dd>
+        {% if f.cwe %}<dt>CWE</dt><dd>{% for c in f.cwe %}<a href="https://cwe.mitre.org/data/definitions/{{ c }}.html" rel="noopener noreferrer">CWE-{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+        {% if f.owasp %}<dt>OWASP</dt><dd>{{ f.owasp|join(", ") }}</dd>{% endif %}
+        {% if links %}<dt>References</dt><dd>{% for url, safe in links %}{% if safe %}<a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a>{% else %}{{ url }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>{% endif %}
+        <dt>Fingerprint</dt><dd class="inline-copy"><code>{{ f.fingerprint[:16] }}…</code> {{ ui.copy_button(f.fingerprint, label="Copy") }}</dd>
+      </dl>
+    {% endcall %}
 
-<section class="card">
-  <h2>Seen in {{ history|length }} scan{% if history|length != 1 %}s{% endif %}</h2>
-  <table class="findings">
-    <thead><tr><th>When (UTC)</th><th>Grade</th><th>Status</th></tr></thead>
-    <tbody>
-    {% for h in history %}
-      <tr{% if h.scan_id == scan.id %} class="current"{% endif %}>
-        <td><a href="/scans/{{ h.scan_id|urlencode }}">{{ h.started_at.strftime("%Y-%m-%d %H:%M") }}</a>{% if h.scan_id == scan.id %} (this scan){% endif %}</td>
-        <td><span class="grade grade-{{ h.grade.value }}">{{ h.grade.value }}</span></td>
-        <td>{{ h.status.value }}</td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</section>
+    {% call ui.card() %}
+      <h2>Seen in {{ history|length }} scan{% if history|length != 1 %}s{% endif %}</h2>
+      {% call ui.table_wrap() %}
+      <table class="findings">
+        <thead><tr><th>When (UTC)</th><th>Grade</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for h in history %}
+          <tr{% if h.scan_id == scan.id %} class="current"{% endif %}>
+            <td class="nowrap"><a href="/scans/{{ h.scan_id|urlencode }}">{{ h.started_at.strftime("%Y-%m-%d %H:%M") }}</a>{% if h.scan_id == scan.id %} (this scan){% endif %}</td>
+            <td>{{ ui.grade_badge(h.grade) }}</td>
+            <td>{{ ui.status_pill(h.status) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% endcall %}
+    {% endcall %}
+  </aside>
+</div>
 {% endblock %}

@@ -24,6 +24,7 @@ These files are copied into FlawX unmodified and shipped with it, so the dashboa
 | File | Project | Version | License | Source |
 |---|---|---|---|---|
 | `src/flawx/dashboard/static/htmx.min.js` | [htmx](https://github.com/bigskysoftware/htmx) | 2.0.11 | 0BSD (Zero-Clause BSD) | npm `htmx.org@2.0.11`, `package/dist/htmx.min.js`; tarball integrity `sha512-Thx/WtpeOQqSrqBCw/A1cwGJGg4UrVa3+sW0GmrM3p4gJgO89ecH4qtbnyzDDWFvBTqjnIMCgELTNt636dtamA==` |
+| `src/flawx/dashboard/static/alpine-csp.min.js` | [Alpine.js CSP build](https://github.com/alpinejs/alpine) | 3.17.6 | MIT | npm `@alpinejs/csp@3.17.6`, `dist/cdn.min.js`; sha256 `4f1fac7f289fcd8ef4d00f8d0d99a002afe0bcc98c8807bc585b0992bf7fc892` |
 
 ## Test fixtures (not shipped)
 | File | Source | License | Notes |

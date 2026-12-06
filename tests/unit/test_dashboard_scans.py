@@ -130,7 +130,9 @@ def test_dashboard_index_has_scan_form_with_token_and_htmx(tmp_path: Path) -> No
     text = client(tmp_path).get("/").text
     assert 'action="/scans/new"' in text
     assert f'name="csrf_token" value="{TOKEN}"' in text
-    assert '<script src="/static/htmx.min.js"' in text
+    assert '<script src="/static/htmx.min.js?v=' in text
+    assert '<script src="/static/alpine-csp.min.js?v=' in text
+    assert '<script src="/static/flawx.js?v=' in text
     assert '"allowEval": false' in text and '"selfRequestsOnly": true' in text
 
 

@@ -1225,3 +1225,171 @@ that need eval). GitHub push protection flagged the fake `sk_live_FLAWXDEMO...` 
 be split (`"sk_" + "live_..."`) to avoid that.
 **Next:** FX-084 (design system + restyle), after the human provides the Alpine CSP file. The
 human reviews the look before FX-085..FX-092 start.
+
+## 2026-12-06 · Gemini · Task(s): FX-084
+**Done:**
+- Vendored `@alpinejs/csp` `3.17.6` (downloaded by human) at `src/flawx/dashboard/static/alpine-csp.min.js` (72,652 B; sha256 `4f1fac7f289fcd8ef4d00f8d0d99a002afe0bcc98c8807bc585b0992bf7fc892`) and recorded it in `AGENTS.md` rule 10 and `THIRD_PARTY_NOTICES.md`.
+- Rewrote `src/flawx/dashboard/static/flawx.css` (19,699 B) with CSS custom-property design tokens, light + dark themes (`prefers-color-scheme: dark` and `[data-theme="dark"]` override), grade colours matching `report/badge.py` `GRADE_COLOURS`, responsive collapsible sidebar layout, header job strip, and >= 4.5:1 badge/button contrast.
+- Created `src/flawx/dashboard/static/flawx.js` (3,735 B) registering `Alpine.data` components (`themeToggle`, `navDrawer`, `tabs`, `modal`, `copy`) with zero `eval` or inline event handlers.
+- Created `src/flawx/dashboard/templates/_ui.html.j2` (shared macros: `button`, `card`, `severity_badge`, `grade_badge`, `status_pill`, `alert`, `empty_state`, `field`, `select`, `checkbox`, `tabs`, `tab_panel`, `modal`, `copy_button`, `table_wrap`, `scans_table`, `progress_list`).
+- Updated `src/flawx/dashboard/templates/base.html.j2` (sidebar layout, About modal, `themeToggle` button, running-job header strip with `aria-live="polite"`, versioned `?v={{ version }}` static asset URLs) and restyled `index.html.j2`, `job.html.j2`, `job_status.html.j2`, `scan.html.j2`, `finding.html.j2`, and `trend.html.j2`.
+- Added `src/flawx/dashboard/templates/scans.html.j2` and `GET /scans` in `src/flawx/dashboard/app.py`; converted `GET /` to a summary dashboard (KPI cards + `INDEX_LIMIT = 10` recent scans + link to `/scans`); added `PAGE_SIZE = 50` pagination (`?page=`) on `GET /scans/{scan_id}`; passed `active_job` and `active_nav` through `render()`.
+- Updated `tests/unit/test_dashboard_scans.py` line 133 to match versioned static script URLs (`'<script src="/static/htmx.min.js?v='`, per `UI_PLAN.md` §2) and added `tests/unit/test_dashboard_design_system.py` (6 tests covering template CSP hygiene, <= 150 KB static budget [total 148,268 B], theme/grade CSS tokens, sidebar/About/theme/CSP on rendered pages, home summary vs `/scans`, 50-row pagination, and running-job strip across pages).
+**In progress / unfinished:** **STOP POINT (UI_PLAN §7 FX-084):** Human visual review of the restyled dashboard (`flawx ui`) before `FX-085`..`FX-092` start. Sidebar items for `Projects`, `Tools`, and `Settings` are marked `Soon` (disabled) until their tasks land.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1024 passed, 11 deselected).
+**New deps / pinned tool versions:** Browser asset `@alpinejs/csp` `3.17.6` (MIT, 72,652 B) in `src/flawx/dashboard/static/alpine-csp.min.js`.
+**Gotchas:**
+- Static assets currently total 148,268 B (budget is 150 KB = 153,600 B, leaving ~5.3 KB headroom for `FX-085`..`FX-092`).
+- Jinja2 does not allow Python list comprehensions inside template macro calls (`index.html.j2`), so `profile_options` is passed from `app.py`.
+**Next:** Human reviews the FX-084 dashboard look (`flawx ui`); once approved, `FX-085`, `FX-086`, `FX-087`, and `FX-089` can proceed in order or parallel.
+
+## 2026-12-06 · Gemini · Task(s): FX-084 (visual polish & logo)
+**Done:** Updated FX-084 after human visual feedback:
+- Created `src/flawx/dashboard/static/logo.svg` (513 B, Shield + Crosshair X emblem) and wired it as browser favicon + CSS sidebar emblem (`span.brand-logo`).
+- Updated `src/flawx/dashboard/static/flawx.css` (22,481 B) to the **Clean Security Lab** emerald-green palette with themed Light and Dark sidebars, subtle workspace dot-grid + scanline banner, monospace terminal styling, and emerald glow/focus/pulse accents while preserving >= 4.5:1 contrast.
+- Updated `src/flawx/dashboard/static/flawx.js` (3,549 B) and `src/flawx/dashboard/templates/base.html.j2` with a 3-state **System / Dark / Light** theme switcher defaulting to System.
+- Updated `tests/unit/test_dashboard_design_system.py` for `logo.svg`, dual-theme `--sidebar-bg`, and the 3-state switcher.
+**In progress / unfinished:** **STOP POINT (UI_PLAN §7 FX-084):** Awaiting human review of `flawx ui` before starting `FX-085`..`FX-092`.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1024 passed, 11 deselected). Total static assets: 151,377 B (<= 153,600 B).
+**New deps / pinned tool versions:** None (`logo.svg` is hand-written).
+**Gotchas:** `test_dashboard_trend_hints_without_chart` asserts `"<svg" not in html` and `test_dashboard_finding_page_escapes_evidence` asserts `"<img" not in html`, so `base.html.j2` renders `logo.svg` via `<link rel="icon">` and CSS `background: url("/static/logo.svg")` on `.brand-logo`.
+**Next:** Human reviews `flawx ui`; then `FX-085`, `FX-086`, `FX-087`, and `FX-089`.
+
+## 2026-12-06 · Gemini · Task(s): FX-084 (triage layout & security lab polish)
+**Done:** Implemented the requested FX-084 visual and UX upgrades:
+- **Logo & sidebar:** Refined `src/flawx/dashboard/static/logo.svg` (646 B, beveled Shield + Crosshair X), grouped sidebar nav into `Console` / `Workspace` / `System`, added `>` active cursor marker and live `127.0.0.1:<port> · LOCAL` node indicator in `src/flawx/dashboard/templates/base.html.j2`.
+- **Dashboard home (`index.html.j2` + `app.py`):** Added `$ flawx scan` command-prompt bar, richer KPI cards (grade status pill, delta vs prior scan, severity breakdown counts, tabular numerals), and clickable project filter chips (`_target_label`, up to 8 projects).
+- **Scan page (`scan.html.j2` + `app.py`):** Added proportional SVG severity distribution bar (`_severity_bar`, zero inline `style=`), color-coded `.risk-pill` risk badges (`_risk_tier`), and compact table/filter density.
+- **Finding triage (`finding.html.j2` + `_ui.html.j2`):** Upgraded to a sticky 2-column `.triage-grid` layout and wrapped Evidence in a `.term-block` terminal window with a working **Copy snippet** button (`target_id` support in `ui.copy_button`).
+- **CSS & tests:** Updated `src/flawx/dashboard/static/flawx.css` (21,150 B) and `tests/unit/test_dashboard_design_system.py` (total static assets: 150,179 B <= 153,600 B).
+**In progress / unfinished:** **STOP POINT (UI_PLAN §7 FX-084):** Awaiting human review of `flawx ui` before starting `FX-085`..`FX-092`.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1024 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** `_risk_tier` takes `float` because `risk_score(f)` returns `float`.
+**Next:** Human reviews `flawx ui`; once approved, start `FX-085` (full New scan form + cancel), `FX-086`, `FX-087`, and `FX-089`.
+
+## 2026-12-06 · Gemini · Task(s): FX-084 (sidebar scroll, category filter & risk pill fix)
+**Done:** Fixed issues spotted in human review screenshots:
+- Pinned desktop `.sidebar` (`position: sticky; top: 0; height: 100vh`) and added native `color-scheme` + `accent-color` in `src/flawx/dashboard/static/flawx.css` (21,340 B) so the sidebar stays fixed without dual scrolling and browser scrollbars/checkboxes match light/dark themes.
+- Replaced the scrollable `<select name="category" multiple>` box in `src/flawx/dashboard/templates/scan.html.j2` with clean wrapping `ui.checkbox` toggles inside a responsive `.filters` grid.
+- Fixed `_risk_tier` thresholds in `src/flawx/dashboard/app.py` to match `core/scoring.py`'s `0.0..10.0` scale (`>= 8.0` critical, `>= 5.0` high, `>= 2.5` medium).
+- Updated `tests/unit/test_dashboard_design_system.py` to assert `risk-pill risk-high` and no `<select name="category"`.
+**In progress / unfinished:** **STOP POINT (UI_PLAN §7 FX-084):** Awaiting human confirmation before starting `FX-085`..`FX-092`.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1024 passed, 11 deselected). Total static assets: 150,369 B (<= 153,600 B).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Human refreshes `flawx ui` to confirm; then `FX-085`..`FX-092`.
+
+## 2026-12-06 · Gemini · Task(s): FX-085 (+ standalone HTML report logo)
+**Done:**
+- Embedded the Shield + Crosshair X inline SVG logo in `src/flawx/report/templates/report.html.j2` (works offline under `default-src 'none'`; verified in `tests/unit/test_report_html.py`).
+- Factored `REPORT_FORMATS` and `build_scan_config()` into `src/flawx/config.py` so `src/flawx/cli.py` and `src/flawx/dashboard/jobs.py` share config loading/merging without duplication.
+- Added cancellation and optional-root hooks to `src/flawx/core/orchestrator.py` (`cancel_event` on `run()` and `scan_units()`, stopping further queued units while running ones finish/time out) and `src/flawx/core/pipeline.py` (`cancel_event` and `include_root_target` on `run_scan()`; cancelled scans return `ScanOutcome(..., cancelled=True)` without saving to SQLite).
+- Extended `src/flawx/dashboard/jobs.py` (`JobState.CANCELLED`, `ScanManager.start(path, profile, urls=..., images=..., i_own_this=..., formats=..., config_file=...)`, `ScanManager.cancel(job_id)`).
+- Added `GET /scan`, upgraded `POST /scans/new`, added `POST /jobs/{id}/cancel` in `src/flawx/dashboard/app.py`, created `src/flawx/dashboard/templates/new_scan.html.j2` (Folder / URL / Image tabs, `scanForm` Alpine CSP component showing the ADR-006 "I own this target" confirmation box when a URL is entered, profile selector, output format checkboxes, Advanced config disclosure), updated `base.html.j2` (`New scan` link -> `/scan`), `job.html.j2`, and `job_status.html.j2` (Cancel button + cancelled state), and added `tests/unit/test_dashboard_new_scan.py`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1032 passed, 11 deselected). Total static assets: 151,098 B (<= 153,600 B).
+**New deps / pinned tool versions:** None.
+**Gotchas:** `scan_units` binds `DEFAULT_MAX_WORKERS` at definition time, so `test_new_scan_cancel_stops_queued_units_and_does_not_save` fills all 4 worker slots plus 1 queued unit rather than patching module globals.
+**Next:** FX-086 (Report downloads from the scan page).
+
+## 2026-12-06 · Gemini · Task(s): FX-086
+**Done:**
+- Added `GET /scans/{id}/download/{fmt}` (`html`, `json`, `sarif`, `markdown`, `badge`) in `src/flawx/dashboard/app.py` using `core.pipeline.write_reports` inside a `tempfile.TemporaryDirectory`, returning `Content-Disposition: attachment` and full `_secure()` headers (`REPORT_CSP` on HTML) with zero temp files left behind; unknown formats or scans return 404.
+- Added the **Download** dropdown menu (`.menu-drop`) and **Copy badge Markdown** (`ui.copy_button`) button to `src/flawx/dashboard/templates/scan.html.j2` and `.menu-drop` styles to `src/flawx/dashboard/static/flawx.css`.
+- Added `tests/unit/test_dashboard_downloads.py` (verifies all 5 format downloads including `jsonschema` validation against bundled SARIF 2.1.0 schema, temp directory cleanup, and 404 handling).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1035 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** FX-087 (Tools page sharing doctor data with `flawx doctor`).
+
+## 2026-12-06 · Gemini · Task(s): FX-087
+**Done:**
+- Created `src/flawx/core/tools_status.py` (`check_tools_status`, `check_docker`, `ToolsStatus`, `DockerStatus`, `ToolRow`) to share tool/Docker/cache detection between `flawx doctor` (`src/flawx/cli.py`) and the dashboard.
+- Added `GET /tools` and `POST /tools/recheck` (cached in `app.state.tools_status`, lazily importing `tools_status` so `GET /` spawns zero subprocesses), added `tools_resolver` injection hook on `create_app()` for tests, created `src/flawx/dashboard/templates/tools.html.j2` (Docker status + Get Docker Desktop 3-step guide + daemon-down alert + Nuclei templates & Trivy DB cache status + tools table), and enabled the `Tools` sidebar link in `base.html.j2`.
+- Added `tests/unit/test_dashboard_tools.py` (parity with `flawx doctor`, zero detection on `GET /`, caching until `POST /tools/recheck`, CSRF + Origin checks, Docker daemon-down notice).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1038 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** Defaulting `run_fn: ... | None = None` inside `check_docker` rather than `= run_command` keeps monkeypatching `tools_status.run_command` effective in tests.
+**Next:** FX-089 (Settings page: `flawx.yml` form + raw YAML + `${ENV}` secret checks).
+
+## 2026-12-06 · Gemini · Task(s): FX-089
+**Done:**
+- Added `dump_config()` and `validate_yaml_config()` to `src/flawx/config.py` (validates raw YAML via `load_config` in a temporary directory with placeholders for `${ENV_VAR}` tokens).
+- Created `src/flawx/core/settings_editor.py` (`require_project_dir`, `load_settings`, `check_no_raw_secrets`, `build_yaml_from_form`, `preview_settings`, `save_settings`, `parse_header_lines`, `parse_list_lines`, `format_header_lines`): enforces `${ENV}`-only values for `url.auth`/`url.auth_b` headers/cookies, blocks raw secret patterns and PEM private keys, computes unified diffs, warns when Form mode drops existing `#` comments, and creates `flawx.yml.bak` backups before writing `flawx.yml`.
+- Added `GET /settings`, `POST /settings/preview`, `POST /settings/save` in `src/flawx/dashboard/app.py`, created `src/flawx/dashboard/templates/settings.html.j2` (project selector from history + absolute path, Form + Raw YAML Alpine tabs, diff preview card), and enabled the `Settings` sidebar link in `base.html.j2`.
+- Added `tests/unit/test_dashboard_settings.py` (round-trip through `load_config`, Form & Raw YAML preview/save, backup creation, comment preservation/warning, invalid YAML/key refusal, raw secret refusal, CSRF + Origin checks).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1043 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** FX-090 (Projects page: trend, routes, `.flawxignore`, baseline, fix patch preview).
+
+## 2026-12-06 · Gemini · Task(s): FX-090
+**Done:**
+- Added `remove_ignore_line()` in `src/flawx/core/baseline.py` to delete a single 1-based rule line from `.flawxignore` without touching other lines or comments.
+- Added `/projects`, `/projects/detail`, `POST /projects/ignores/remove`, `POST /projects/baseline/update`, and `GET /projects/fix/download` in `src/flawx/dashboard/app.py`; created `src/flawx/dashboard/templates/projects.html.j2` (project cards + trend sparkline) and `src/flawx/dashboard/templates/project.html.j2` (Routes tab with "no auth check found" filter, Ignores tab with expiry/expiring-soon pills + Remove, Baseline tab with Alpine confirm modal, Fix tab with CSS-highlighted unified diff preview + copy + patch download); enabled `Projects` nav link in `base.html.j2` and added `.diff-*` CSS in `flawx.css`.
+- Added `tests/unit/test_dashboard_projects.py` (parity with `flawx routes --json` on demo app, parity with `flawx fix`, non-destructive `.flawxignore` removal, baseline update, CSRF checks).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1046 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** On Windows, `Path.read_text` translates `\r\n` to `\n`, whereas HTTP `Response.text` preserves raw `\r\n`; compare raw bytes/decoded content when testing patch download parity.
+**Next:** FX-091 (Watch toggle).
+
+## 2026-12-06 · Gemini · Task(s): FX-091
+**Done:**
+- Added optional `stop_event: threading.Event | None` to `watch()` in `src/flawx/core/watch.py` so background watching wakes and exits immediately on stop instead of blocking on `time.sleep`.
+- Created `src/flawx/dashboard/watcher.py` (`WatchManager`, `WatchState`, `MIN_INTERVAL_S = 2.0`): single-thread quick-profile code-only watcher with clean `stop()` join and delta tracking (`appeared` / `resolved`).
+- Wired `WatchManager` into `src/flawx/dashboard/app.py` (FastAPI `lifespan` shutdown stops watcher, starting a full scan via `POST /scans/new` stops watcher, added `GET /watch/status`, `POST /watch/start`, `POST /watch/stop`, `active_watch` context), added `"Watching <project>"` + Stop strip in `base.html.j2`, created `src/flawx/dashboard/templates/_watch_status.html.j2` (HTMX `every 2s` poll only while watching), and embedded watch controls into `project.html.j2`.
+- Added `tests/unit/test_dashboard_watch.py` (start/stop lifecycle, replacement on second start, no thread left alive, full-scan stops watcher, FastAPI lifespan shutdown via `with TestClient(app)`, appeared/resolved tracking, CSRF + Origin checks).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1049 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** FX-088 (ADR-024 + pinned SHA-256 tool manifest + installer + Tools page install/update buttons; needs human checksum confirmation).
+
+## 2026-12-06 · Gemini · Task(s): FX-088 (ADR-024 written; awaiting checksum confirmation)
+**Done:** Recorded **ADR-024** in `docs/DECISIONS.md` (superseding ADR-002 to include `$FLAWX_HOME/tools/<tool>-<version>/` and click-only downloads). Tree remains clean (`1049 passed`).
+**In progress / unfinished:** `FX-088` claimed (`in-progress`). Waiting for the human to fetch/confirm the official GitHub release SHA-256 checksums for `opengrep 2.1.0`, `gitleaks 8.30.1`, `trivy 0.77.0`, `nuclei 3.11.1`, and `osv-scanner 2.7.1` before writing `src/flawx/tools_manifest.py`.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1049 passed, 11 deselected from FX-091; only docs updated since).
+**New deps / pinned tool versions:** Pending checksum confirmation.
+**Gotchas:** On Windows, `opengrep` `2.1.0` ships as `opengrep_windows_x86.zip` containing `opengrep.exe` plus 6 MinGW DLLs, so the installer must preserve sibling files from the archive inside `~/.flawx/tools/<tool>-<version>/`.
+**Next:** Once the human confirms the SHA-256 checksums, create `src/flawx/tools_manifest.py`, `src/flawx/core/installer.py`, update `runners/base.py`, wire Tools page install/update buttons, and proceed to `FX-092` and `FX-093`.
+
+## 2026-12-06 · Gemini · Task(s): FX-088
+**Done:**
+- Created `src/flawx/tools_manifest.py` with official pinned release URLs and human-verified SHA-256 digests across all 5 `(os, arch)` targets (`windows/amd64`, `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`) for `opengrep 2.1.0`, `gitleaks 8.30.1`, `trivy 0.77.0`, `nuclei 3.11.1`, and `osv-scanner 2.7.1`, plus pinned `ZAP_IMAGE_REF`.
+- Created `src/flawx/core/installer.py` (`install_tool`, `pull_zap_image`, `update_nuclei_templates`, `update_trivy_db`, `InstallError`): verifies SHA-256 before extracting, rejects zip/tar path traversal and symlink/hardlink members, preserves sibling files (e.g. Opengrep Windows MinGW DLLs) under `$FLAWX_HOME/tools/<tool>-<version>/`, sets executable bits on POSIX, and refreshes cache cleanly.
+- Updated `src/flawx/runners/base.py` (`managed_tools_dir()`, `find_managed_binary()`, `ToolResolver` checking PATH → `$FLAWX_HOME/tools/` → Docker) and `tests/unit/test_runner_base.py` (`fake_path` isolates `FLAWX_HOME`).
+- Extended `src/flawx/dashboard/jobs.py` (`ScanJob.redirect_to`, `ScanManager.start_task()` sharing the single busy lock), `dashboard/app.py` (`POST /tools/{name}/install`, `POST /tools/{name}/update`, `job_status` `HX-Redirect`), `dashboard/templates/tools.html.j2`, and `dashboard/templates/job_status.html.j2`.
+- Added `tests/unit/test_installer.py` (manifest coverage, SHA-256 mismatch fail without extract, zip-slip / tar symlink rejection, `ToolResolver` + `check_tools_status` detection, ZAP Docker pull + Nuclei/Trivy update invocations, single-job busy-lock mutual exclusion, CSRF + foreign Origin rejection).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1059 passed, 11 deselected).
+**New deps / pinned tool versions:** No new Python deps. Pinned manifest: Opengrep `2.1.0`, Gitleaks `8.30.1`, Trivy `0.77.0`, Nuclei `3.11.1`, osv-scanner `2.7.1`.
+**Gotchas:** None.
+**Next:** FX-092 (First-run wizard).
+
+## 2026-12-06 · Gemini · Task(s): FX-092
+**Done:**
+- Created `src/flawx/dashboard/templates/_wizard.html.j2` (3-step setup card: cached External tools summary with check/re-check + one-click install buttons & Docker Desktop guidance, `"Scan the demo app"` quick scan on `demo/vulnerable-express` with `"Scan a folder"` fallback, and `"Read the result"` guidance + latest scan link).
+- Added `Alpine.data("wizard", ...)` in `src/flawx/dashboard/static/flawx.js` persisting dismissal in `localStorage["flawx-wizard-dismissed"]`; wired About modal in `base.html.j2` to show dismissal state, clear it (`Show on empty dashboard again`), and open `/?wizard=1`; embedded `"How to read this report"` note on `scan.html.j2`; extended `tools_recheck` in `app.py` with whitelisted `next` redirect (`/` or `/?wizard=1` or `/tools`).
+- Added `tests/unit/test_dashboard_wizard.py` (empty history shows wizard without spawning tool subprocesses, hides after 1 scan via fake units, About reopen `?wizard=1`, re-check + install buttons + open-redirect/CSRF checks, non-demo fallback, `localStorage` persistence).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1064 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** Do not call `await request.form()` in Starlette when `python-multipart` is absent; use the dashboard's `parse_qs` helper on `await request.body()`.
+**Next:** FX-093 (Resource budget tests, Windows RSS measurement, and README/ARCHITECTURE Dashboard docs).
+
+## 2026-12-06 · Gemini · Task(s): FX-093
+**Done:**
+- Made `flawx.config`, `flawx.core.pipeline`, and `flawx.core.watch` imports lazy inside `src/flawx/dashboard/app.py`, `src/flawx/dashboard/jobs.py`, and `src/flawx/dashboard/watcher.py` so `create_app()` loads neither `yaml`, `flawx.core.pipeline`, nor `flawx.runners.*`.
+- Added `tests/unit/test_dashboard_budget.py` verifying: clean-subprocess lazy imports after `create_app()`, zero live `flawx-ui-*` threads when idle, `dashboard/static/` total size (`152,981` B ≤ `153,600` B / 150 KB), and zero inline `<script>`, `on*=`, or `style=` attributes across all `.j2` templates.
+- Measured Windows idle dashboard process memory (`uvicorn` + `create_app()` via Windows `GetProcessMemoryInfo`): **57.17 MB** WorkingSet (**45.34 MB** private) before first request; **65.23 MB** WorkingSet (**66.00 MB** peak, **50.87 MB** private) immediately after `GET /` (status 200, 8,241 B). Well under the 150 MB budget.
+- Rewrote the Dashboard sections in `README.md` and `docs/ARCHITECTURE.md` to cover all M7 workflows (`FX-084`–`FX-092`).
+**In progress / unfinished:** None (all M7 tasks `FX-084`–`FX-093` are `done`).
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1068 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** On Windows, spawning the `.venv\Scripts\python.exe` wrapper shim reports only ~4 MB for the shim itself, so RSS measurements must target the actual Python interpreter process hosting uvicorn.
+**Next:** Milestone M7 (`FX-084`–`FX-093`) is complete. Human can capture dashboard screenshots into `docs/img/` and optionally test a live tool install from `/tools`.

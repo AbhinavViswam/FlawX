@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -82,29 +83,46 @@ def watch(
     sleep: Callable[[float], None] = time.sleep,
     take_snapshot: Callable[[Path, Sequence[str]], Snapshot] = snapshot,
     max_scans: int | None = None,
+    stop_event: threading.Event | None = None,
 ) -> int:
     """Scan once, then after every (debounced) change. Returns the number of scans run.
 
-    Runs until interrupted (Ctrl+C in the CLI) or until `max_scans` (tests).
+    Runs until interrupted (Ctrl+C in the CLI), `stop_event` is set, or `max_scans` (tests).
     """
+
+    def stopped() -> bool:
+        return stop_event is not None and stop_event.is_set()
+
+    def wait_interval() -> bool:
+        if stop_event is not None:
+            return stop_event.wait(interval)
+        sleep(interval)
+        return False
+
+    if stopped():
+        return 0
     state = take_snapshot(root, exclude)
     previous = scan()
     report([], previous, diff(None, previous))
     scans = 1
-    while max_scans is None or scans < max_scans:
-        sleep(interval)
+    while (max_scans is None or scans < max_scans) and not stopped():
+        if wait_interval():
+            break
         current = take_snapshot(root, exclude)
         changes = changed_files(state, current)
         if not changes:
             continue
-        while True:  # debounce: wait until nothing changed during one interval
-            sleep(interval)
+        while not stopped():  # debounce: wait until nothing changed during one interval
+            if wait_interval():
+                break
             settled = take_snapshot(root, exclude)
             more = changed_files(current, settled)
             if not more:
                 break
             changes = sorted(set(changes) | set(more))
             current = settled
+        if stopped():
+            break
         state = current
         result = scan()
         report(changes, result, diff(previous, result))

@@ -1,0 +1,164 @@
+{% extends "base.html.j2" %}
+{% import "_ui.html.j2" as ui %}
+{% block title %}FlawX: {{ label }}{% endblock %}
+{% block content %}
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/projects">projects</a> / {{ label }}</p>
+<div class="page-head">
+  <div>
+    <h1>{{ label }}</h1>
+    <div class="muted mono"><code>{{ project_root }}</code></div>
+  </div>
+  <div class="actions">
+    {% if latest_scan %}{{ ui.button("Latest scan", kind="secondary", size="sm", href="/scans/" ~ (latest_scan.id|urlencode)) }}{% endif %}
+    {{ ui.button("Settings", kind="secondary", size="sm", href="/settings?path=" ~ (project_root|urlencode)) }}
+  </div>
+</div>
+
+{% if notice %}{{ ui.alert("success", notice) }}{% endif %}
+{% if error %}{{ ui.alert("error", error) }}{% endif %}
+
+{% include "_watch_status.html.j2" %}
+
+{% call ui.tabs([("routes", "Routes"), ("ignores", "Ignores"), ("baseline", "Baseline"), ("fix", "Fix")], default_tab=active_tab) %}
+  {% call ui.tab_panel("routes") %}
+    <div class="page-head">
+      <h2>Detected HTTP routes <span class="muted mono">({{ routes|length }})</span></h2>
+      <div class="actions">
+        {% if unauthenticated %}
+          {{ ui.button("Show all routes", kind="secondary", size="sm", href="/projects/detail?path=" ~ (project_root|urlencode) ~ "&tab=routes") }}
+        {% else %}
+          {{ ui.button("Filter: no auth check found", kind="secondary", size="sm", href="/projects/detail?path=" ~ (project_root|urlencode) ~ "&tab=routes&unauthenticated=1") }}
+        {% endif %}
+      </div>
+    </div>
+    {% if routes %}
+    {% call ui.table_wrap() %}
+    <table class="findings">
+      <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Location</th><th>Middleware</th></tr></thead>
+      <tbody>
+      {% for r in routes %}
+        <tr>
+          <td class="mono"><strong>{{ r.method }}</strong></td>
+          <td class="mono">{{ r.path }}</td>
+          <td>
+            {% if r.auth is sameas true %}{{ ui.status_pill("done") }} <span class="muted">yes</span>
+            {% elif r.auth is sameas false %}{{ ui.status_pill("failed") }} <span class="muted">none found</span>
+            {% else %}{{ ui.status_pill("skipped") }} <span class="muted">?</span>{% endif %}
+          </td>
+          <td class="mono">{{ r.file }}:{{ r.line }}</td>
+          <td class="mono">{{ r.middleware|join(", ") }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endcall %}
+    {% else %}
+      <p class="empty">{% if unauthenticated %}No unauthenticated routes matched.{% else %}No Express/Next.js routes found in this project.{% endif %}</p>
+    {% endif %}
+  {% endcall %}
+
+  {% call ui.tab_panel("ignores") %}
+    <h2><code>.flawxignore</code> rules <span class="muted mono">({{ ignore_rules|length }})</span></h2>
+    {% for err in ignore_errors %}{{ ui.alert("error", err) }}{% endfor %}
+    {% if ignore_rules %}
+    {% call ui.table_wrap() %}
+    <table class="findings">
+      <thead><tr><th>Line</th><th>Selector</th><th>Path glob</th><th>Reason</th><th>Expires</th><th></th></tr></thead>
+      <tbody>
+      {% for rule, expired, expiring_soon in ignore_rules %}
+        <tr>
+          <td class="mono">{{ rule.line }}</td>
+          <td><code>{{ rule.selector }}</code></td>
+          <td class="mono">{{ rule.path_glob or "-" }}</td>
+          <td>{{ rule.reason or "-" }}</td>
+          <td class="mono">
+            {% if rule.expires %}
+              {{ rule.expires.isoformat() }}
+              {% if expired %}{{ ui.status_pill("failed") }} <span class="muted">expired</span>{% elif expiring_soon %}{{ ui.status_pill("skipped") }} <span class="muted">expiring soon</span>{% endif %}
+            {% else %}never{% endif %}
+          </td>
+          <td>
+            <form class="inline-form" method="post" action="/projects/ignores/remove">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="path" value="{{ project_root }}">
+              <input type="hidden" name="line" value="{{ rule.line }}">
+              {{ ui.button("Remove", kind="danger", type="submit", size="sm") }}
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endcall %}
+    {% else %}
+      <p class="empty">No active or parsed rules in <code>{{ project_root }}\.flawxignore</code>.</p>
+    {% endif %}
+  {% endcall %}
+
+  {% call ui.tab_panel("baseline") %}
+    <h2>Baseline</h2>
+    <dl class="meta-grid">
+      <dt>File</dt><dd><code>{{ baseline_file }}</code></dd>
+      <dt>Status</dt>
+      <dd>
+        {% if baseline %}
+          {{ ui.status_pill("done") }} {{ baseline.findings|length }} accepted finding{% if baseline.findings|length != 1 %}s{% endif %}
+        {% else %}
+          {{ ui.status_pill("skipped") }} No baseline file yet
+        {% endif %}
+      </dd>
+      {% if baseline and baseline.created_at %}
+      <dt>Updated</dt><dd class="mono">{{ baseline.created_at }}</dd>
+      {% endif %}
+    </dl>
+    {% if latest_scan %}
+      {% call ui.modal("Update baseline", "Update baseline from the latest scan", trigger_kind="primary") %}
+        <p>Write active findings from scan <code>{{ latest_scan.id[:8] }}</code> ({{ latest_scan.started_at.strftime("%Y-%m-%d %H:%M") }} UTC) to <code>{{ baseline_file }}</code>?</p>
+        <p class="muted">Existing findings in this scan will be marked as baseline on future scans.</p>
+        <form method="post" action="/projects/baseline/update">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="path" value="{{ project_root }}">
+          {{ ui.button("Confirm update", type="submit") }}
+        </form>
+      {% endcall %}
+    {% else %}
+      <p class="muted">Run a scan of this project first before creating a baseline.</p>
+    {% endif %}
+  {% endcall %}
+
+  {% call ui.tab_panel("fix") %}
+    <div class="page-head">
+      <h2>Mechanical fix patch preview <span class="muted">(never applied automatically)</span></h2>
+      <div class="actions">
+        {{ ui.button("Generate fix patch", kind="primary", size="sm", href="/projects/detail?path=" ~ (project_root|urlencode) ~ "&tab=fix&generate=1") }}
+        {% if fix_patch %}
+          {{ ui.button("Download patch", kind="secondary", size="sm", href="/projects/fix/download?path=" ~ (project_root|urlencode)) }}
+        {% endif %}
+      </div>
+    </div>
+    {% if fix_generated %}
+      {% if fix_patch %}
+        {% if fix_changes %}
+        <ul>
+          {% for ch in fix_changes %}
+          <li><code>{{ ch.fixer }}</code> · <code>{{ ch.path }}</code> — {{ ch.summary }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% for note in fix_notes %}{{ ui.alert("notice", note) }}{% endfor %}
+        <div class="term-block">
+          <div class="term-bar">
+            <span>flawx-fix.patch (dry-run — apply manually with git apply)</span>
+            {{ ui.copy_button(text=fix_patch, label="Copy patch") }}
+          </div>
+          <pre id="fix-patch-code">{% for cls, text in fix_lines %}<span class="diff-line {{ cls }}">{{ text or " " }}</span>{% endfor %}</pre>
+        </div>
+      {% else %}
+        <p class="empty">Nothing to fix mechanically.</p>
+      {% endif %}
+    {% else %}
+      <p class="muted">Click <strong>Generate fix patch</strong> to preview safe mechanical fixes (Helmet, cookie flags, direct dependency bumps) without modifying files (ADR-021).</p>
+    {% endif %}
+  {% endcall %}
+{% endcall %}
+{% endblock %}

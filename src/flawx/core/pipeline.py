@@ -9,6 +9,7 @@ No console output here (only logging), so the CLI and the dashboard present resu
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -29,7 +30,7 @@ from flawx.core.orchestrator import ProgressListener, Unit, path_targets, scan_u
 from flawx.core.reachability import apply_reachability
 from flawx.core.safety import ResolveFn, system_resolve
 from flawx.core.scoring import grade, sort_findings, summarize
-from flawx.models import CoverageStatus, Finding, FindingStatus, Profile, Scan, Severity
+from flawx.models import CoverageStatus, Finding, FindingStatus, Grade, Profile, Scan, Severity
 from flawx.report.badge import write_badge
 from flawx.report.html import write_html
 from flawx.report.json_out import write_json
@@ -55,6 +56,7 @@ class ScanOutcome:
     baseline_found: bool = False
     expired_ignores: list[IgnoreRule] = field(default_factory=list)
     ignore_errors: list[str] = field(default_factory=list)
+    cancelled: bool = False
 
     def status_counts(self) -> dict[FindingStatus, int]:
         return {s: sum(1 for f in self.scan.findings if f.status is s) for s in FindingStatus}
@@ -85,8 +87,17 @@ def run_scan(
     store: Store | None = None,
     resolve: ResolveFn = system_resolve,
     progress: ProgressListener | None = None,
+    cancel_event: threading.Event | None = None,
+    include_root_target: bool = True,
 ) -> ScanOutcome:
-    """Run every planned unit, merge and grade the findings, and save the scan if `store`."""
+    """Run every planned unit, merge and grade the findings, and save the scan if `store`.
+
+    Dashboard hooks (FX-085):
+    - `cancel_event`: stops scheduling further queued units while running ones finish or time out;
+      when triggered, returns `ScanOutcome(..., cancelled=True)` without saving partial results.
+    - `include_root_target`: when False (e.g. URL-only or image-only UI scans), `project_root`
+      is omitted from `Scan.targets` and code reachability/ignore lookups.
+    """
     root = project_root.resolve()
     started = datetime.now(UTC)
     result = scan_units(
@@ -97,16 +108,41 @@ def run_scan(
         confirmed=confirmed,
         resolve=resolve,
         progress=progress,
+        cancel_event=cancel_event,
     )
+    scan_targets = [
+        *([str(root)] if include_root_target else []),
+        *config.url.targets,
+        *config.image.targets,
+    ]
+    if result.cancelled:
+        cancelled_scan = Scan(
+            started_at=started,
+            finished_at=datetime.now(UTC),
+            profile=profile or config.profile,
+            targets=scan_targets,
+            findings=[],
+            coverage=result.coverage,
+            grade=Grade.A,
+            summary={s: 0 for s in Severity},
+        )
+        return ScanOutcome(scan=cancelled_scan, errors=result.errors, cancelled=True)
+
     findings = dedupe(result.findings)
-    targets = path_targets(root, config)
+    targets = path_targets(root, config) if include_root_target else []
     findings = apply_reachability(findings, targets, config.code.exclude)  # FX-073
     findings = correlate(findings, targets, config.code.exclude)  # FX-065
-    baseline = load_baseline(baseline_path(root, config))
-    if baseline is not None:
-        findings = apply_baseline(findings, baseline, units_that_ran(result.coverage))
-    ignore = load_ignore(root)
-    findings, expired = apply_ignore(findings, ignore, started.date())
+    if include_root_target:
+        baseline = load_baseline(baseline_path(root, config))
+        if baseline is not None:
+            findings = apply_baseline(findings, baseline, units_that_ran(result.coverage))
+        ignore = load_ignore(root)
+        findings, expired = apply_ignore(findings, ignore, started.date())
+        ignore_errors = ignore.errors
+    else:
+        baseline = None
+        expired = []
+        ignore_errors = []
     if store is not None:
         findings = apply_triage(findings, store.active_triage())
     findings = sort_findings(findings)
@@ -115,7 +151,7 @@ def run_scan(
         started_at=started,
         finished_at=datetime.now(UTC),
         profile=profile or config.profile,
-        targets=[str(root), *config.url.targets, *config.image.targets],
+        targets=scan_targets,
         findings=findings,
         coverage=result.coverage,
         grade=grade(findings),
@@ -129,7 +165,7 @@ def run_scan(
         errors=result.errors,
         baseline_found=baseline is not None,
         expired_ignores=expired,
-        ignore_errors=ignore.errors,
+        ignore_errors=ignore_errors,
     )
 
 

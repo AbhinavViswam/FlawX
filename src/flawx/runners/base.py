@@ -201,11 +201,49 @@ def probe_version(executable: str, args: tuple[str, ...]) -> str | None:
     return _VERSION_CACHE[key]
 
 
+def managed_tools_dir() -> Path:
+    """FlawX-managed tool directory (`$FLAWX_HOME/tools` or `~/.flawx/tools`, ADR-024)."""
+    override = os.environ.get("FLAWX_HOME")
+    base = Path(override).expanduser() if override else Path.home() / ".flawx"
+    return base / "tools"
+
+
+def _candidate_names(binary: str) -> tuple[str, ...]:
+    if os.name == "nt" and not binary.lower().endswith((".exe", ".bat", ".cmd")):
+        return (f"{binary}.exe", f"{binary}.bat", f"{binary}.cmd", binary)
+    return (binary,)
+
+
+def find_managed_binary(binary: str, tools_dir: Path | None = None) -> str | None:
+    """Find `binary` inside `$FLAWX_HOME/tools/<tool>-<version>/`, newest version first."""
+    root = tools_dir if tools_dir is not None else managed_tools_dir()
+    if not root.is_dir():
+        return None
+    try:
+        subdirs = sorted(
+            (p for p in root.iterdir() if p.is_dir()),
+            key=lambda p: p.name,
+            reverse=True,
+        )
+    except OSError:
+        return None
+    names = _candidate_names(binary)
+    for folder in subdirs:
+        for name in names:
+            candidate = folder / name
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
 class ToolResolver:
     """Decides how a tool will run. `which` is injectable so tests never depend on the host.
 
-    A binary on PATH is used only if its version is in the tool's supported range (FX-006);
-    otherwise the pinned Docker image is used, or the tool is skipped with the reason.
+    Resolution order (ADR-024):
+    1. Binary on PATH (with supported version range check);
+    2. Binary in FlawX-managed folder `$FLAWX_HOME/tools/` (ADR-024);
+    3. Official pinned Docker image;
+    4. Otherwise skip (`ToolMode.MISSING`).
     """
 
     def __init__(
@@ -213,18 +251,30 @@ class ToolResolver:
         which: WhichFn = shutil.which,
         use_docker: bool = True,
         version_probe: VersionProbe | None = probe_version,
+        managed_dir: Path | None = None,
     ) -> None:
         self._which = which
         self._use_docker = use_docker
         self._probe = version_probe
+        self._managed_dir = managed_dir
 
     def docker_path(self) -> str | None:
         return self._which("docker") if self._use_docker else None
 
+    def _find_binary(self, binary: str) -> str | None:
+        on_path = self._which(binary)
+        if on_path:
+            return on_path
+        if self._managed_dir is not None:
+            return find_managed_binary(binary, self._managed_dir)
+        if self._which is shutil.which or "FLAWX_HOME" in os.environ:
+            return find_managed_binary(binary)
+        return None
+
     def resolve(self, spec: ToolSpec) -> ResolvedTool:
         rejected: list[str] = []
         for binary in spec.binaries:
-            path = self._which(binary)
+            path = self._find_binary(binary)
             if not path:
                 continue
             version = None

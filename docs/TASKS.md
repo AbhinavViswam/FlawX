@@ -116,13 +116,13 @@ shared files can be done in parallel by different agents.
 ## M7: Complete UI (spec: [docs/UI_PLAN.md](UI_PLAN.md); read it before claiming)
 | ID | Task | Deps | Status |
 |---|---|---|---|
-| FX-084 | Design system + sidebar layout + restyle all pages; vendor Alpine CSP build (human downloads it); human reviews the look before the rest start ([UI_PLAN §FX-084](UI_PLAN.md#fx-084-design-system-layout-and-restyle)) | FX-034 | todo |
-| FX-085 | Full "New scan" form (folder / URL / image, profile, formats, "I own this") + cancel ([§FX-085](UI_PLAN.md#fx-085-full-new-scan-form-and-cancel)) | FX-084 | todo |
-| FX-086 | Report downloads (HTML/JSON/SARIF/Markdown/badge) from the scan page ([§FX-086](UI_PLAN.md#fx-086-report-downloads)) | FX-084 | todo |
-| FX-087 | Tools page: doctor data shared with `flawx doctor`, Docker status + guidance, Re-check ([§FX-087](UI_PLAN.md#fx-087-tools-page)) | FX-084 | todo |
-| FX-088 | One-click tool installer + updates (ADR-024; pinned, SHA-256 verified, `~/.flawx/tools/`) ([§FX-088](UI_PLAN.md#fx-088-one-click-installer-and-updates)) | FX-087 | todo |
-| FX-089 | Settings page: `flawx.yml` form + raw YAML, validated, `${ENV}` secrets only ([§FX-089](UI_PLAN.md#fx-089-settings-page)) | FX-084 | todo |
-| FX-090 | Projects page: trend, routes, `.flawxignore`, baseline, fix patch preview ([§FX-090](UI_PLAN.md#fx-090-projects-page-routes-ignores-baseline-fix-patch)) | FX-085 | todo |
-| FX-091 | Watch toggle (one watcher, interval >= 2 s, stops on shutdown) ([§FX-091](UI_PLAN.md#fx-091-watch-toggle)) | FX-090 | todo |
-| FX-092 | First-run wizard (tools, installs, demo scan) ([§FX-092](UI_PLAN.md#fx-092-first-run-wizard)) | FX-086, FX-088 | todo |
-| FX-093 | Resource budget tests (lazy imports, idle threads, asset size) + README/ARCHITECTURE docs ([§FX-093](UI_PLAN.md#fx-093-resource-budget-checks-and-docs)) | FX-084..FX-092 | todo |
+| FX-084 | Design system + sidebar layout + restyle all pages; vendor Alpine CSP build (human downloads it); human reviews the look before the rest start ([UI_PLAN §FX-084](UI_PLAN.md#fx-084-design-system-layout-and-restyle)) | FX-034 | done (Gemini 2026-12-06) |
+| FX-085 | Full "New scan" form (folder / URL / image, profile, formats, "I own this") + cancel ([§FX-085](UI_PLAN.md#fx-085-full-new-scan-form-and-cancel)) | FX-084 | done (Gemini 2026-12-06) |
+| FX-086 | Report downloads (HTML/JSON/SARIF/Markdown/badge) from the scan page ([§FX-086](UI_PLAN.md#fx-086-report-downloads)) | FX-084 | done (Gemini 2026-12-06) |
+| FX-087 | Tools page: doctor data shared with `flawx doctor`, Docker status + guidance, Re-check ([§FX-087](UI_PLAN.md#fx-087-tools-page)) | FX-084 | done (Gemini 2026-12-06) |
+| FX-088 | One-click tool installer + updates (ADR-024; pinned, SHA-256 verified, `~/.flawx/tools/`) ([§FX-088](UI_PLAN.md#fx-088-one-click-installer-and-updates)) | FX-087 | done (Gemini 2026-12-06) |
+| FX-089 | Settings page: `flawx.yml` form + raw YAML, validated, `${ENV}` secrets only ([§FX-089](UI_PLAN.md#fx-089-settings-page)) | FX-084 | done (Gemini 2026-12-06) |
+| FX-090 | Projects page: trend, routes, `.flawxignore`, baseline, fix patch preview ([§FX-090](UI_PLAN.md#fx-090-projects-page-routes-ignores-baseline-fix-patch)) | FX-085 | done (Gemini 2026-12-06) |
+| FX-091 | Watch toggle (one watcher, interval >= 2 s, stops on shutdown) ([§FX-091](UI_PLAN.md#fx-091-watch-toggle)) | FX-090 | done (Gemini 2026-12-06) |
+| FX-092 | First-run wizard (tools, installs, demo scan) ([§FX-092](UI_PLAN.md#fx-092-first-run-wizard)) | FX-086, FX-088 | done (Gemini 2026-12-06) |
+| FX-093 | Resource budget tests (lazy imports, idle threads, asset size) + README/ARCHITECTURE docs ([§FX-093](UI_PLAN.md#fx-093-resource-budget-checks-and-docs)) | FX-084..FX-092 | done (Gemini 2026-12-06) |

@@ -1,4 +1,5 @@
-<section class="card trend">
+{% import "_ui.html.j2" as ui %}
+{% call ui.card(extra_class="trend") %}
   <h2>Trend <span class="muted">(last {{ trend.columns|length }} scans, active findings)</span></h2>
   <svg class="trend-chart" viewBox="0 0 {{ trend.width }} {{ trend.height }}" role="img" aria-labelledby="trend-title">
     <title id="trend-title">Findings per severity across the last {{ trend.columns|length }} scans</title>
@@ -29,6 +30,7 @@
   </p>
   <details>
     <summary>Show as table</summary>
+    {% call ui.table_wrap() %}
     <table class="findings">
       <thead><tr><th>Scan</th><th>Grade</th>{% for s in trend.series %}<th>{{ s.severity.value }}</th>{% endfor %}<th>Total</th></tr></thead>
       <tbody>
@@ -36,12 +38,13 @@
         {% set row = loop.index0 %}
         <tr>
           <td><a href="/scans/{{ c.scan_id|urlencode }}">{{ c.label }}</a></td>
-          <td>{{ c.grade.value }}</td>
+          <td>{{ ui.grade_badge(c.grade) }}</td>
           {% for s in trend.series %}<td>{{ s.points[row].value }}</td>{% endfor %}
           <td>{{ c.total }}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
+    {% endcall %}
   </details>
-</section>
+{% endcall %}

@@ -89,6 +89,7 @@ def test_report_html_has_all_sections_and_grade() -> None:
     for anchor in ('id="summary"', 'id="findings"', 'id="coverage"', 'id="not-covered"'):
         assert anchor in html
     assert 'class="grade grade-F"' in html
+    assert '<svg class="logo"' in html
     assert "Findings (2)" in html
     assert "12.5 s" in html
     assert "2026-12-04 10:00:00 UTC" in html

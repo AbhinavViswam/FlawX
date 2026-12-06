@@ -1,0 +1,109 @@
+{% extends "base.html.j2" %}
+{% import "_ui.html.j2" as ui %}
+{% block title %}FlawX: new scan{% endblock %}
+{% block content %}
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/">dashboard</a> / new-scan</p>
+<div class="page-head">
+  <h1>New scan</h1>
+</div>
+
+{% if active_job %}
+{{ ui.alert("notice", "A scan is already running. Wait for it to finish or cancel it before starting another.") }}
+{% endif %}
+{% if error %}{{ ui.alert("error", error) }}{% endif %}
+
+{% call ui.card() %}
+<form method="post" action="/scans/new" x-data="scanForm" data-initial-urls="{{ form_urls }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="origin_form" value="full">
+
+  {% call ui.tabs([("folder", "Folder"), ("url", "URL"), ("image", "Image")], default_tab=default_tab) %}
+    {% call ui.tab_panel("folder") %}
+      {{ ui.field(
+        "Project folder (absolute path)",
+        "path",
+        id="scan-path",
+        value=form_path,
+        placeholder="C:\\code\\my-app",
+        help="Runs code, dependency, secrets, and config checks. Can be combined with a URL or image.",
+      ) }}
+    {% endcall %}
+
+    {% call ui.tab_panel("url") %}
+      <div class="field">
+        <label class="field-label" for="scan-urls">Target URL(s)</label>
+        <textarea
+          class="input mono"
+          id="scan-urls"
+          name="urls"
+          rows="3"
+          placeholder="http://localhost:3000"
+          x-model="urlText"
+        >{{ form_urls }}</textarea>
+        <span class="field-help">One http:// or https:// URL per line. Can be combined with a project folder.</span>
+      </div>
+    {% endcall %}
+
+    {% call ui.tab_panel("image") %}
+      <div class="field">
+        <label class="field-label" for="scan-images">Local container image(s)</label>
+        <textarea
+          class="input mono"
+          id="scan-images"
+          name="images"
+          rows="3"
+          placeholder="myapp:latest"
+        >{{ form_images }}</textarea>
+        <span class="field-help">One local Docker/Podman image name per line. FlawX scans local images only and never pulls from a registry.</span>
+      </div>
+    {% endcall %}
+  {% endcall %}
+
+  <div class="own-box" x-show="hasUrl()" x-cloak>
+    <label class="checkbox-label">
+      <input type="checkbox" name="i_own_this" value="1"{% if form_own %} checked{% endif %}>
+      <strong>I own this target</strong> (permission to run active/intrusive checks)
+    </label>
+    <p class="field-help">
+      ADR-006 safety guard: localhost and private IPs allow active checks automatically; non-local URLs run passive checks only unless you confirm ownership and list the domain in <code>url.owned_domains</code>.
+    </p>
+  </div>
+
+  <div class="scan-form-grid">
+    {{ ui.select(
+      "Profile",
+      "profile",
+      profile_options,
+      selected=form_profile,
+      id="scan-profile",
+      empty_label="from flawx.yml (default: standard)",
+    ) }}
+    <div class="field">
+      <span class="field-label">Output formats</span>
+      <div class="check-row">
+        {% for fmt in available_formats %}
+          {{ ui.checkbox(fmt, "formats", fmt, checked=(fmt in form_formats)) }}
+        {% endfor %}
+      </div>
+      <span class="field-help">Used when downloading reports from the scan page.</span>
+    </div>
+  </div>
+
+  <details class="card">
+    <summary class="mono">Advanced</summary>
+    <div class="scan-form-grid">
+      {{ ui.field(
+        "Config file (optional absolute flawx.yml path)",
+        "config_file",
+        id="scan-config-file",
+        value=form_config_file,
+        placeholder="C:\\code\\my-app\\flawx.yml",
+        help="Defaults to flawx.yml inside the scanned project folder.",
+      ) }}
+    </div>
+  </details>
+
+  {{ ui.button("Start scan", type="submit") }}
+</form>
+{% endcall %}
+{% endblock %}

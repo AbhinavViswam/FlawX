@@ -1,89 +1,114 @@
 {% extends "base.html.j2" %}
+{% import "_ui.html.j2" as ui %}
 {% block title %}FlawX: scan {{ scan.started_at.strftime("%Y-%m-%d %H:%M") }}{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/">History</a> › Scan</p>
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/scans">scans</a> / {{ scan.id[:8] }}</p>
 <header class="scan-head">
-  <span class="grade grade-lg grade-{{ scan.grade.value }}">{{ scan.grade.value }}</span>
-  <div>
+  {{ ui.grade_badge(scan.grade, size="lg") }}
+  <div class="scan-head-main">
     <h1>{% for t in scan.targets %}<code>{{ t }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</h1>
-    <div class="muted">
+    <div class="muted mono">
       {{ scan.started_at.strftime("%Y-%m-%d %H:%M") }} UTC · {{ scan.profile.value }} profile ·
       {{ "%.1f"|format(duration_s) }} s · FlawX {{ scan.flawx_version }}
     </div>
     <div class="counts">
-      {% for sev in severities %}<span class="sev sev-{{ sev.value }}">{{ scan.summary.get(sev, 0) }} {{ sev.value }}</span>{% endfor %}
-      <a class="button secondary" href="/scans/{{ scan.id|urlencode }}/report">Full report</a>
+      {% for sev in severities %}{{ ui.severity_badge(sev, count=scan.summary.get(sev, 0)) }}{% endfor %}
+      {{ ui.button("Full report", kind="secondary", size="sm", href="/scans/" ~ (scan.id|urlencode) ~ "/report") }}
+      <details class="menu-drop">
+        <summary class="button secondary sm">Download</summary>
+        <ul class="menu-list">
+          {% for fmt, label in download_formats %}
+          <li><a href="/scans/{{ scan.id|urlencode }}/download/{{ fmt }}">{{ label }}</a></li>
+          {% endfor %}
+        </ul>
+      </details>
+      {{ ui.copy_button(badge_markdown, label="Copy badge Markdown") }}
     </div>
+    {% if sev_bar %}
+    <svg class="sev-bar" viewBox="0 0 400 8" preserveAspectRatio="none" role="img" aria-label="Severity distribution">
+      {% for sev, x, w, cnt in sev_bar %}
+      <rect class="bar-{{ sev }}" x="{{ x }}" y="0" width="{{ w }}" height="8"><title>{{ sev }}: {{ cnt }}</title></rect>
+      {% endfor %}
+    </svg>
+    {% endif %}
   </div>
 </header>
+
+<details class="card">
+  <summary class="mono">How to read this report</summary>
+  <p class="muted">Grades (<code>A–F</code>) combine highest severity and risk density. Select any finding below to inspect redacted evidence, CWE/OWASP metadata, and remediation, or export reports above.</p>
+</details>
 
 <form class="filters" method="get" action="/scans/{{ scan.id|urlencode }}">
   <fieldset>
     <legend>Severity</legend>
     {% for sev in options.severities %}
-    <label><input type="checkbox" name="severity" value="{{ sev.value }}"{% if sev in selected.severity %} checked{% endif %}> {{ sev.value }}</label>
+      {{ ui.checkbox(sev.value, "severity", sev.value, checked=(sev in selected.severity)) }}
     {% endfor %}
   </fieldset>
   <fieldset>
     <legend>Category</legend>
-    <select name="category" multiple size="{{ [options.categories|length, 4]|min or 1 }}">
-      {% for c in options.categories %}<option value="{{ c.value }}"{% if c in selected.category %} selected{% endif %}>{{ c.value }}</option>{% endfor %}
-    </select>
+    {% for c in options.categories %}
+      {{ ui.checkbox(c.value, "category", c.value, checked=(c in selected.category)) }}
+    {% endfor %}
   </fieldset>
   <fieldset>
     <legend>Tool</legend>
     {% for s in options.sources %}
-    <label><input type="checkbox" name="source" value="{{ s }}"{% if s in selected.source %} checked{% endif %}> {{ s }}</label>
+      {{ ui.checkbox(s, "source", s, checked=(s in selected.source)) }}
     {% endfor %}
   </fieldset>
   <fieldset>
     <legend>Status</legend>
     {% for s in options.statuses %}
-    <label><input type="checkbox" name="status" value="{{ s.value }}"{% if s in selected.status %} checked{% endif %}> {{ s.value }}</label>
+      {{ ui.checkbox(s.value, "status", s.value, checked=(s in selected.status)) }}
     {% endfor %}
   </fieldset>
-  <fieldset class="grow">
-    <legend>Search</legend>
-    <input type="search" name="q" value="{{ selected.query }}" placeholder="rule, title, file, package...">
+  <fieldset class="filter-search">
+    <legend class="sr-only">Search</legend>
+    <input type="search" name="q" aria-label="Search findings" value="{{ selected.query }}" placeholder="Search rule, title, file, package...">
+    <div class="actions">
+      {{ ui.button("Filter", type="submit", size="sm") }}
+      {% if selected.active %}<a href="/scans/{{ scan.id|urlencode }}">Clear</a>{% endif %}
+    </div>
   </fieldset>
-  <div class="actions">
-    <button type="submit" class="button">Filter</button>
-    {% if selected.active %}<a href="/scans/{{ scan.id|urlencode }}">Clear</a>{% endif %}
-  </div>
 </form>
 
-<h2>Findings <span class="muted">({{ findings|length }}{% if selected.active %} of {{ scan.findings|length }}{% endif %})</span></h2>
+<h2>Findings <span class="muted">({{ total_matched }}{% if selected.active %} of {{ scan.findings|length }}{% endif %})</span></h2>
 {% if findings %}
+{% call ui.table_wrap() %}
 <table class="findings">
   <thead><tr><th>Severity</th><th>Finding</th><th>Location</th><th>Tool</th><th>Risk</th></tr></thead>
   <tbody>
-  {% for f, location, risk in findings %}
+  {% for f, location, risk, tier in findings %}
     <tr class="status-{{ f.status.value }}">
-      <td><span class="sev sev-{{ f.severity.value }}">{{ f.severity.value }}</span></td>
+      <td>{{ ui.severity_badge(f.severity) }}</td>
       <td>
         <a href="/scans/{{ scan.id|urlencode }}/findings/{{ f.fingerprint }}">{{ f.title }}</a>
-        <div class="rule">{{ f.rule_id }}{% if f.tool_rule_id and f.tool_rule_id != f.rule_id %} · {{ f.tool_rule_id }}{% endif %}{% if f.status.value != "new" %} · {{ f.status.value }}{% endif %}</div>
+        <div class="rule">{{ f.rule_id }}{% if f.tool_rule_id and f.tool_rule_id != f.rule_id %} · {{ f.tool_rule_id }}{% endif %}{% if f.status.value != "new" %} · {{ ui.status_pill(f.status) }}{% endif %}</div>
       </td>
-      <td><code>{{ location }}</code></td>
-      <td>{{ f.sources|join(", ") }}</td>
-      <td>{{ risk }}</td>
+      <td class="loc"><code>{{ location }}</code></td>
+      <td class="mono">{{ f.sources|join(", ") }}</td>
+      <td><span class="risk-pill risk-{{ tier }}">{{ risk }}</span></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
+{% endcall %}
+{% if total_pages > 1 %}
+{% set base_url = "/scans/" ~ (scan.id|urlencode) ~ ("?" ~ filter_qs ~ "&" if filter_qs else "?") %}
+<nav class="pagination" aria-label="Findings pagination">
+  <span class="muted mono">Page {{ page }} of {{ total_pages }} ({{ page_size }} per page)</span>
+  <div class="pagination-links">
+    {% if page > 1 %}{{ ui.button("Previous", kind="secondary", size="sm", href=base_url ~ "page=" ~ (page - 1)) }}{% endif %}
+    {% if page < total_pages %}{{ ui.button("Next", kind="secondary", size="sm", href=base_url ~ "page=" ~ (page + 1)) }}{% endif %}
+  </div>
+</nav>
+{% endif %}
 {% else %}
 <p class="empty">{% if selected.active %}No findings match these filters.{% else %}No findings in this scan.{% endif %}</p>
 {% endif %}
 
 <h2>Coverage</h2>
-<table class="findings">
-  <thead><tr><th>Unit</th><th>Status</th><th>Time</th><th>Note</th></tr></thead>
-  <tbody>
-  {% for c in scan.coverage %}
-    <tr><td>{{ c.unit }}</td><td class="st-{{ c.status.value }}">{{ c.status.value }}</td><td>{{ "%.1f"|format(c.duration_s) }} s</td><td>{{ c.note }}</td></tr>
-  {% else %}
-    <tr><td colspan="4">No units were run.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ ui.progress_list(scan.coverage) }}
 {% endblock %}

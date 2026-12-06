@@ -1,0 +1,126 @@
+{% extends "base.html.j2" %}
+{% import "_ui.html.j2" as ui %}
+{% block title %}FlawX: tools{% endblock %}
+{% block content %}
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/">dashboard</a> / tools</p>
+<div class="page-head">
+  <div>
+    <h1>External tools &amp; caches</h1>
+    <div class="muted mono">Last checked: {{ status.checked_at.strftime("%Y-%m-%d %H:%M:%S") }} UTC (cached until Re-check)</div>
+  </div>
+  <form class="inline-form" method="post" action="/tools/recheck">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {{ ui.button("Re-check", type="submit") }}
+  </form>
+</div>
+
+{% if error %}{{ ui.alert("error", error) }}{% endif %}
+
+<section class="grid-cards" aria-label="Environment status">
+  <div class="kpi-card">
+    <div class="kpi-label">Docker</div>
+    <div class="kpi-value">
+      {% if status.docker.installed and status.docker.daemon_running %}
+        {{ ui.status_pill("done") }} <span class="muted">running</span>
+      {% elif status.docker.installed %}
+        {{ ui.status_pill("failed") }} <span class="muted">daemon down</span>
+      {% else %}
+        {{ ui.status_pill("skipped") }} <span class="muted">missing</span>
+      {% endif %}
+    </div>
+    <div class="kpi-sub">
+      {% if status.docker.path %}<code>{{ status.docker.path }}</code>{% else %}Optional fallback for containerized tools{% endif %}
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Nuclei templates</div>
+    <div class="kpi-value">
+      {% if status.nuclei_templates_present %}{{ ui.status_pill("done") }} <span class="muted">present</span>{% else %}{{ ui.status_pill("skipped") }} <span class="muted">not found</span>{% endif %}
+    </div>
+    <div class="kpi-sub"><code>{{ status.nuclei_templates_path }}</code></div>
+    <div class="form-actions">
+      <form class="inline-form" method="post" action="/tools/nuclei-templates/update">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ ui.button("Update Nuclei templates", kind="secondary", type="submit", size="sm") }}
+      </form>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Trivy DB</div>
+    <div class="kpi-value">
+      {% if status.trivy_db_present %}{{ ui.status_pill("done") }} <span class="muted">present</span>{% else %}{{ ui.status_pill("skipped") }} <span class="muted">not found</span>{% endif %}
+    </div>
+    <div class="kpi-sub"><code>{{ status.trivy_cache_path }}</code></div>
+    <div class="form-actions">
+      <form class="inline-form" method="post" action="/tools/trivy-db/update">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ ui.button("Update Trivy DB", kind="secondary", type="submit", size="sm") }}
+      </form>
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Missing tools</div>
+    <div class="kpi-value">{{ status.missing_count }}</div>
+    <div class="kpi-sub">of {{ status.tools|length }} external scanners</div>
+  </div>
+</section>
+
+{% if not status.docker.installed %}
+{% call ui.card(title="Get Docker Desktop") %}
+  <p>Docker lets FlawX run containerized tools (such as OWASP ZAP, Trivy, Gitleaks, osv-scanner, and Nuclei) without installing each binary manually.</p>
+  <ol>
+    <li>Download and install <a href="{{ docker_desktop_url }}" rel="noopener noreferrer">Docker Desktop</a>.</li>
+    <li>Launch Docker Desktop and wait until the Docker engine shows as running.</li>
+    <li>Click <strong>Re-check</strong> above to refresh tool detection.</li>
+  </ol>
+{% endcall %}
+{% elif not status.docker.daemon_running %}
+  {{ ui.alert("error", status.docker.note or "Docker is installed, but the daemon is not running. Start Docker Desktop and click Re-check.") }}
+{% endif %}
+
+<h2>External tools</h2>
+{% call ui.table_wrap() %}
+<table class="findings">
+  <thead>
+    <tr><th>Tool</th><th>Mode</th><th>Version</th><th>Supported</th><th>Path / Image</th><th>Install / Action</th></tr>
+  </thead>
+  <tbody>
+  {% for row in status.tools %}
+    <tr>
+      <td class="mono"><strong>{{ row.name }}</strong></td>
+      <td>
+        {% if row.mode.value == "binary" %}
+          <span class="pill pill-done">binary</span>
+        {% elif row.mode.value == "docker" %}
+          <span class="pill pill-new">docker</span>
+        {% else %}
+          <span class="pill pill-failed">missing</span>
+        {% endif %}
+      </td>
+      <td class="mono">{{ row.version or ("-" if row.mode.value != "binary" else "?") }}</td>
+      <td class="mono">{{ row.supported }}</td>
+      <td><code>{{ row.details }}</code></td>
+      <td class="nowrap">
+        {% if row.name in installable %}
+          <form class="inline-form" method="post" action="/tools/{{ row.name }}/install">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            {% set btn_label = ("Reinstall " ~ manifest[row.name].version) if row.mode.value == "binary" else ("Install " ~ manifest[row.name].version) %}
+            {{ ui.button(btn_label, kind=("secondary" if row.mode.value == "binary" else "primary"), type="submit", size="sm") }}
+          </form>
+        {% elif row.name == "zap" and status.docker.installed %}
+          <form class="inline-form" method="post" action="/tools/zap/install">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            {{ ui.button("Pull ZAP image", kind="secondary", type="submit", size="sm") }}
+          </form>
+        {% elif row.install_hint.startswith("https://") %}
+          <a href="{{ row.install_hint }}" rel="noopener noreferrer">{{ row.install_hint }}</a>
+        {% else %}
+          <code>{{ row.install_hint }}</code>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endcall %}
+{% endblock %}

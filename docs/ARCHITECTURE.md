@@ -174,28 +174,37 @@ are transactional, so a failed `save_scan` (e.g. duplicate fingerprint) leaves n
 Project-local state lives in `<project>/.flawx/` (reports, baseline).
 
 ## Dashboard
-FastAPI + Jinja2 + HTMX + one small CSS file. **No Node build step.** It binds to
-`127.0.0.1` only and protects triage POSTs with a random per-run token (the dashboard itself
-must not be vulnerable to CSRF).
-Implemented in `dashboard/app.py: create_app()` (FX-030, ADR-013): a Host-header check that
-allows only `127.0.0.1:<port>` and `localhost:<port>` (blocks DNS rebinding); a CSRF token
-required on every non-GET (header `X-FlawX-Token` or form field `csrf_token`), and a foreign
-`Origin` is refused; strict CSP and security headers; no API docs routes. The SQLite `Store` is
-opened per request. Pages so far: `/` (history, `?target=` filter), `/scans/{id}/report` (the
-stored scan rendered by `report/html`) and `/healthz`. FX-031 added `/scans/{id}` (findings table with GET-form
-filters: severity, category, tool, status and text search; OR within a field, AND across fields;
-`dashboard/filters.py`) and `/scans/{id}/findings/{fingerprint}` (full detail plus "seen in N
-scans" through `Store.finding_history`). FX-034 added starting scans: `POST /scans/new` (CSRF form) →
-`dashboard/jobs.py: ScanManager` runs `core.pipeline.run_scan` in a background thread, one scan
-at a time, saves to the history, and **never writes report files into the scanned project**.
-`/jobs/{id}` polls `/jobs/{id}/status` every second via HTMX (`hx-get`, a vendored
-`static/htmx.min.js` 2.0.11, with `allowEval`/`allowScriptTags` off and `selfRequestsOnly` on), and
-the finished status sends `HX-Redirect` to the scan page. Without JS, a `<noscript>` meta refresh
-does the same. Progress comes from the orchestrator's `ProgressListener` (`planned`,
-`unit_done`). FX-033 added the trend chart on a project's history (`/?target=`):
-`dashboard/trend.py: build_trend` (pure geometry, the last 30 scans, oldest left, per-severity lines,
-grade badges, a "nice" y max) rendered as inline SVG by `templates/trend.html.j2`. Colours come from
-CSS classes only (the CSP blocks inline styles), and there's a table fallback for accessibility.
+FastAPI + Jinja2 + HTMX + Alpine.js CSP + plain CSS under strict size and runtime budgets
+(≤ 150 KB static assets, lazy imports so `create_app()` does not load `yaml`, `core.pipeline`, or
+`runners.*`, zero idle worker threads). **No Node build step.** It binds to `127.0.0.1` only and
+protects every state-changing request with a random per-run CSRF token and Origin check.
+
+Implemented in `dashboard/`:
+- **`dashboard/app.py: create_app()` (FX-030, FX-084–FX-093, ADR-013, ADR-023):**
+  - Host-header check (`127.0.0.1:<port>` and `localhost:<port>`, blocking DNS rebinding); per-run
+    CSRF check (`X-FlawX-Token` header or `csrf_token` field) + foreign `Origin` rejection (`403`);
+    strict CSP (`PAGE_CSP` without `'unsafe-eval'` or inline scripts/styles; `REPORT_CSP` on
+    HTML report downloads); FastAPI docs disabled; SQLite `Store` opened per request.
+  - **Pages & workflows:** `/` (dashboard KPIs, quick scan, project trend via
+    `dashboard/trend.py: build_trend`, and `_wizard.html.j2` first-run setup), `/scans` (full
+    history), `/scan` (folder/URL/image scan form + `"I own this"` authorization), `/scans/{id}`
+    (findings pagination/filtering via `dashboard/filters.py`, coverage, downloads via
+    `write_reports` in `html`/`json`/`sarif`/`markdown`/`badge`), `/scans/{id}/findings/{fp}`
+    (2-column triage, redacted evidence, history, `.flawxignore` append), `/projects` &
+    `/projects/detail` (routes map, ignore removal, baseline update, dry-run patch preview, live
+    watcher toggle), `/tools` (cached doctor view, Docker guidance, pinned installer & DB updates),
+    and `/settings` (`flawx.yml` form/raw editor via `core/settings_editor.py`, validated and
+    `${ENV}`-only).
+- **`dashboard/jobs.py: ScanManager` (FX-034, FX-085, FX-088):** single busy lock shared by scans
+  and tool installs/updates; runs `core.pipeline.run_scan` in a daemon thread with cancellation
+  support and **never writes report files into the scanned project**; polls `/jobs/{id}/status`
+  via HTMX (`static/htmx.min.js` 2.0.11) + `<noscript>` fallback and redirects on completion.
+- **`dashboard/watcher.py: WatchManager` (FX-091):** at most one background `core/watch.py`
+  (`quick` profile, interval ≥ 2 s) thread tracked cleanly across start/stop, stopped before full
+  scans and on FastAPI lifespan shutdown.
+- **`tools_manifest.py` + `core/installer.py` (FX-088, ADR-024):** official pinned release URLs
+  and SHA-256 digests verified before archive extraction into `~/.flawx/tools/<tool>-<version>/`,
+  with path-traversal and symlink/hardlink rejection.
 
 ## Safety guard (ADR-006)
 A gated unit runs only if the target host resolves to loopback/private ranges **or** the domain is

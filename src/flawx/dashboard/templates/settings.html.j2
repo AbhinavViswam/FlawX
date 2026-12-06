@@ -1,0 +1,137 @@
+{% extends "base.html.j2" %}
+{% import "_ui.html.j2" as ui %}
+{% block title %}FlawX: settings{% endblock %}
+{% block content %}
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/">dashboard</a> / settings</p>
+<div class="page-head">
+  <h1>Project settings (<code>flawx.yml</code>)</h1>
+</div>
+
+{% call ui.card(title="Choose project") %}
+<form class="new-scan" method="get" action="/settings">
+  {{ ui.field("Project folder (absolute path)", "path", id="settings-path", value=form_path, placeholder="C:\\code\\my-app", required=True, grow=True) }}
+  {{ ui.button("Load", type="submit") }}
+</form>
+{% if project_choices %}
+<div class="chip-row">
+  <span class="kpi-label">From history:</span>
+  {% for full, label in project_choices %}
+    <a class="chip{% if form_path == full %} is-active{% endif %}" href="/settings?path={{ full|urlencode }}" title="{{ full }}">{{ label }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endcall %}
+
+{% if notice %}{{ ui.alert("success", notice) }}{% endif %}
+{% if error %}{{ ui.alert("error", error) }}{% endif %}
+
+{% if project_root %}
+  {% if preview %}
+    {% call ui.card(title="Preview changes") %}
+      {% if preview.lost_comments %}
+        {{ ui.alert("notice", "Existing # comments in flawx.yml are not preserved when saving via the Form tab. Review the diff below, or switch to Raw YAML to keep comments intact.") }}
+      {% endif %}
+      {% if preview.diff %}
+      <div class="term-block">
+        <div class="term-bar"><span>diff · {{ project_root }}\flawx.yml</span></div>
+        <pre>{{ preview.diff }}</pre>
+      </div>
+      {% else %}
+        <p class="muted">No changes compared to the current file.</p>
+      {% endif %}
+      <form method="post" action="/settings/save">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="project_path" value="{{ project_root }}">
+        <input type="hidden" name="mode" value="raw">
+        <input type="hidden" name="raw_yaml" value="{{ raw_yaml }}">
+        {{ ui.button("Save flawx.yml", type="submit") }}
+      </form>
+    {% endcall %}
+  {% endif %}
+
+  {% call ui.card() %}
+    <p class="muted mono">
+      File: <code>{{ project_root }}\flawx.yml</code>
+      {% if file_exists %}· {{ ui.status_pill("done") }} exists (saving creates <code>flawx.yml.bak</code>){% else %}· {{ ui.status_pill("skipped") }} not created yet (showing defaults){% endif %}
+    </p>
+    {% call ui.tabs([("form", "Form"), ("raw", "Raw YAML")], default_tab=active_tab) %}
+      {% call ui.tab_panel("form") %}
+      <form method="post" action="/settings/preview">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="project_path" value="{{ project_root }}">
+        <input type="hidden" name="mode" value="form">
+
+        <div class="scan-form-grid">
+          {{ ui.select("Profile", "profile", profile_options, selected=form.profile, id="cfg-profile") }}
+          {{ ui.select("Fail on severity", "fail_on", severity_options, selected=form.fail_on, id="cfg-fail-on") }}
+        </div>
+
+        <div class="field">
+          <span class="field-label">Report formats</span>
+          <div class="check-row">
+            {% for fmt in available_formats %}
+              {{ ui.checkbox(fmt, "formats", fmt, checked=(fmt in form.formats)) }}
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="scan-form-grid">
+          <div class="field">
+            <label class="field-label" for="cfg-exclude">code.exclude (one per line)</label>
+            <textarea class="input mono" id="cfg-exclude" name="code_exclude" rows="4">{{ form.code_exclude }}</textarea>
+          </div>
+          <div class="field">
+            <label class="field-label" for="cfg-url-targets">url.targets (one URL per line)</label>
+            <textarea class="input mono" id="cfg-url-targets" name="url_targets" rows="4" placeholder="http://localhost:3000">{{ form.url_targets }}</textarea>
+          </div>
+          <div class="field">
+            <label class="field-label" for="cfg-image-targets">image.targets (one local image per line)</label>
+            <textarea class="input mono" id="cfg-image-targets" name="image_targets" rows="4" placeholder="myapp:latest">{{ form.image_targets }}</textarea>
+          </div>
+        </div>
+
+        <div class="scan-form-grid">
+          <div class="field">
+            <label class="field-label" for="cfg-auth">url.auth.headers (<code>${ENV_VAR}</code> values only)</label>
+            <textarea class="input mono" id="cfg-auth" name="auth_headers" rows="3" placeholder="Authorization: Bearer ${FLAWX_TOKEN}">{{ form.auth_headers }}</textarea>
+            <span class="field-help">Format: <code>Header-Name: Bearer ${ENV_VAR}</code>. Raw tokens are blocked.</span>
+          </div>
+          <div class="field">
+            <label class="field-label" for="cfg-auth-b">url.auth_b.headers (<code>${ENV_VAR}</code> values only)</label>
+            <textarea class="input mono" id="cfg-auth-b" name="auth_b_headers" rows="3" placeholder="Authorization: Bearer ${FLAWX_TOKEN_B}">{{ form.auth_b_headers }}</textarea>
+            <span class="field-help">Second lower-privileged user for IDOR/BOLA tests.</span>
+          </div>
+        </div>
+
+        <div class="scan-form-grid">
+          {{ ui.field("url.har", "url_har", id="cfg-har", value=form.url_har, placeholder="session-a.har") }}
+          {{ ui.field("url.openapi", "url_openapi", id="cfg-openapi", value=form.url_openapi, placeholder="openapi.yaml") }}
+        </div>
+
+        <div class="form-actions">
+          {{ ui.button("Preview diff", type="submit") }}
+          <button type="submit" class="button secondary" formaction="/settings/save">Save directly</button>
+        </div>
+      </form>
+      {% endcall %}
+
+      {% call ui.tab_panel("raw") %}
+      <form method="post" action="/settings/preview">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="project_path" value="{{ project_root }}">
+        <input type="hidden" name="mode" value="raw">
+        <div class="field">
+          <label class="field-label" for="cfg-raw-yaml">flawx.yml (Raw YAML — preserves comments)</label>
+          <textarea class="input mono" id="cfg-raw-yaml" name="raw_yaml" rows="18">{{ raw_yaml }}</textarea>
+          <span class="field-help">Validated with <code>load_config</code> before saving; raw secrets are rejected.</span>
+        </div>
+        <div class="form-actions">
+          {{ ui.button("Preview diff", type="submit") }}
+          <button type="submit" class="button secondary" formaction="/settings/save">Save flawx.yml</button>
+        </div>
+      </form>
+      {% endcall %}
+    {% endcall %}
+  {% endcall %}
+{% endif %}
+{% endblock %}

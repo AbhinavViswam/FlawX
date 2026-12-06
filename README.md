@@ -77,19 +77,22 @@ only) and whether the login has a rate limit (15 wrong-password attempts at most
 **A HAR file contains live cookies and tokens:** keep it out of git (add `*.har` to `.gitignore`)
 and use short-lived test accounts.
 
-## Dashboard (works now)
+## Dashboard
+The local web console is the fastest way to run FlawX, inspect findings, manage tools, and track fixes across scans:
 ```bash
 flawx ui                     # opens http://127.0.0.1:7878 in your browser; Ctrl+C to stop
 flawx ui --port 8000 --no-browser
 ```
-Shows your scan history (everything `flawx scan` saved). Open a scan to filter its findings by
-severity, category, tool, status or text, open any finding for its details and fix, see in
-which earlier scans it appeared, or **Ignore** it (accepted risk or false positive, with a reason
-and optional expiry), which adds a rule to the project's `.flawxignore`. Click a project path to see its **trend chart** (findings per severity and the grade across
-scans). Or type a folder into **Scan a folder** to start a scan right from the
-dashboard and watch each tool finish live. Start `flawx ui` from a terminal where the scanners are
-on PATH (`flawx doctor` shows them). It only
-listens on 127.0.0.1, rejects other Host headers and needs a per-run token for any change.
+
+- **First-run wizard:** empty history walks you through checking external tools, scanning the bundled demo app (or your folder), and reading grades and findings. Reopen it anytime from **About** in the sidebar.
+- **Run & cancel scans (`/scan`):** scan a project folder, target URLs, or container images with `quick`/`standard`/`deep` profiles, custom report formats, custom `flawx.yml`, explicit **I own this target** authorization (ADR-006), live per-unit progress, and one-click **Cancel**.
+- **Findings triage & reports (`/scans/{id}`):** inspect interactive trend charts per project, paginate and filter findings by severity, category checkboxes, tool, status, or text, inspect redacted terminal evidence, ignore rules with reasons/expiry into `.flawxignore`, and download **HTML, JSON, SARIF, Markdown**, or **SVG grade badges**.
+- **Projects & live watcher (`/projects`):** inspect per-project trends, discovered routes (`no auth check found` filter), active/expiring `.flawxignore` entries, baseline snapshots, dry-run unified fix diffs, and toggle **Watch mode** for automatic code rescans on save.
+- **Tools & one-click installer (`/tools`):** mirrors `flawx doctor`, checks Docker Desktop status, runs pinned SHA-256 verified installs under `~/.flawx/tools/`, and triggers Nuclei template / Trivy DB updates.
+- **Settings (`/settings`):** edit `flawx.yml` via typed fields or raw YAML with preview diff, schema validation, and `${ENV_VAR}` secret rejection.
+- **Light / Dark / System theme & local security:** binds exclusively to `127.0.0.1`, validates Host headers and per-run CSRF tokens/Origins on every mutation, and enforces strict CSP without inline scripts or styles (FastAPI + Jinja2 + vendored HTMX & Alpine.js CSP; zero Node build step).
+
+> Visual walkthrough screenshots live under `docs/img/` when captured locally.
 
 ## Use responsibly
 Only scan systems you own or have explicit permission to test. Active scans are restricted to

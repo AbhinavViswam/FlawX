@@ -21,7 +21,7 @@ Decision: Python ≥3.11, Typer CLI, Pydantic v2 models, httpx, Jinja2. Dashboar
 Consequences: One language across the codebase. The code ships as readable source, which is fine because the project is open source.
 
 ## ADR-002: Tool resolution: local binary, then official Docker image, then skip
-Date: 2026-12-04 · Status: accepted · Author: Claude
+Date: 2026-12-04 · Status: partially superseded by ADR-024 · Author: Claude
 Context: Users won't install seven tools by hand (ZAP needs Java and so on). One giant all-in-one image is heavy and slow to update.
 Decision: Use the binary on PATH if present. Otherwise run the tool's official image with a pinned tag. Otherwise skip with a coverage note. On Windows/macOS, rewrite localhost URL targets to `host.docker.internal`. An all-in-one image (FX-053) is offered as well, for CI.
 Consequences: Docker is effectively required for full coverage; `flawx doctor` reports what's missing.
@@ -254,3 +254,9 @@ Consequences: One `pip install` still gives the whole product, with few third-pa
 trust (a security tool should keep its supply chain small). Very app-like interactions
 (drag-and-drop, complex client state) are harder; if one screen ever needs that, a new ADR may
 add a small library for that screen only. A desktop window wrapper remains possible later.
+
+## ADR-024: FlawX-managed tool folder (`~/.flawx/tools/`) and opt-in one-click installer
+Date: 2026-12-06 · Status: accepted · Author: Gemini. Partially supersedes ADR-002; refines AGENTS.md rule 7.
+Context: Installing five CLI scanners by hand or requiring Docker Desktop is a hurdle for dashboard users. At the same time, FlawX must never phone home silently or run unverified binaries from the internet.
+Decision: Extend `ToolResolver` (ADR-002) to check binaries on `PATH`, then the FlawX-managed folder `$FLAWX_HOME/tools/<tool>-<version>/` (default `~/.flawx/tools/`), then the pinned official Docker image, then skip. Add an explicit one-click installer and updater (`flawx ui` Tools page / `core/installer.py`) backed by `src/flawx/tools_manifest.py`: pinned versions, official release URLs per `(os, arch)`, SHA-256 verified before archive extraction, zip/tar path-traversal and link-free extraction, no writes outside `~/.flawx/tools/`, and no system `PATH` changes. Tool downloads, ZAP image pulls, Nuclei template updates, and Trivy DB updates run only on an explicit POST click.
+Consequences: Dashboard users can install and update scanners with one click without admin rights or Docker, while keeping supply-chain integrity (pinned versions + human-confirmed SHA-256 hashes) and zero background network activity.

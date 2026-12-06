@@ -1,0 +1,103 @@
+{# First-run onboarding wizard (FX-092, UI_PLAN §FX-092). #}
+<section
+  class="card wizard"
+  aria-label="First-run wizard"
+  x-data="wizard"
+  data-force="{{ '1' if wizard_requested else '0' }}"
+  x-show="visible()"
+>
+  <div class="page-head">
+    <div>
+      <div class="lab-tag">first-run setup</div>
+      <h2>Get started with FlawX</h2>
+    </div>
+    <button type="button" class="button secondary sm" x-on:click="dismiss">Dismiss</button>
+  </div>
+
+  <div class="grid-cards">
+    <div class="kpi-card">
+      <div class="kpi-label">1 · External tools</div>
+      {% if wizard_tools %}
+        <div class="kpi-value">
+          {% if wizard_tools.missing_count == 0 %}
+            {{ ui.status_pill("done") }} <span class="muted">all ready</span>
+          {% else %}
+            {{ ui.status_pill("skipped") }} <span class="muted">{{ wizard_tools.missing_count }} missing</span>
+          {% endif %}
+        </div>
+        <div class="kpi-sub">
+          {% for row in wizard_tools.tools %}
+            {% if row.mode.value == "missing" %}
+              <div class="wizard-tool">
+                <span class="mono">{{ row.name }}</span>
+                {% if row.name in wizard_installable %}
+                  <form class="inline-form" method="post" action="/tools/{{ row.name }}/install">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    {{ ui.button("Install " ~ wizard_manifest[row.name].version, type="submit", size="sm") }}
+                  </form>
+                {% elif row.name == "zap" and wizard_tools.docker.installed %}
+                  <form class="inline-form" method="post" action="/tools/zap/install">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    {{ ui.button("Pull ZAP image", kind="secondary", type="submit", size="sm") }}
+                  </form>
+                {% else %}
+                  <span class="muted">manual setup</span>
+                {% endif %}
+              </div>
+            {% endif %}
+          {% endfor %}
+          {% if not wizard_tools.docker.installed %}
+            <p class="muted">Docker is optional for ZAP and container fallbacks. <a href="{{ wizard_docker_url }}" rel="noopener noreferrer">Get Docker Desktop</a>.</p>
+          {% elif not wizard_tools.docker.daemon_running %}
+            <p class="muted">Docker is installed, but the daemon is not running. Start Docker Desktop and re-check.</p>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="muted">Native checks run with zero extra tools. External scanners (Opengrep, Gitleaks, Trivy, Nuclei, osv-scanner, ZAP) add deeper coverage.</p>
+      {% endif %}
+      <div class="form-actions">
+        <form class="inline-form" method="post" action="/tools/recheck">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="next" value="{{ '/?wizard=1' if wizard_requested else '/' }}">
+          {{ ui.button("Re-check tools" if wizard_tools else "Check tools", kind="secondary", type="submit", size="sm") }}
+        </form>
+        <a class="button secondary sm" href="/tools">Tools page</a>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-label">2 · Try it</div>
+      {% if demo_app_path %}
+        <p>Run a safe <strong>quick</strong> scan on the bundled vulnerable demo app, or enter any project folder above.</p>
+        <div class="form-actions">
+          <form class="inline-form" method="post" action="/scans/new">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="origin_form" value="quick">
+            <input type="hidden" name="path" value="{{ demo_app_path }}">
+            <input type="hidden" name="profile" value="quick">
+            {{ ui.button("Scan the demo app", type="submit", size="sm") }}
+          </form>
+          <a class="button secondary sm" href="#scan-path">Scan a folder</a>
+        </div>
+      {% else %}
+        <p>Enter a project folder in the bar above, or open the full scan form for URLs and container images.</p>
+        <div class="form-actions">
+          <a class="button primary sm" href="#scan-path">Scan a folder</a>
+          <a class="button secondary sm" href="/scan">Full scan form</a>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-label">3 · Read the result</div>
+      <p>Each scan opens its report page with a grade (<code>A–F</code>), severity counts, risk score (<code>0.0–10.0</code>), redacted evidence, and CWE/OWASP fixes.</p>
+      {% if latest %}
+        <div class="form-actions">
+          {{ ui.button("Open latest scan", kind="secondary", size="sm", href="/scans/" ~ (latest.id|urlencode)) }}
+        </div>
+      {% else %}
+        <p class="muted">After your first scan finishes, this wizard hides automatically.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>

@@ -91,6 +91,7 @@ UI work (milestone M7, FX-084..FX-093): read `docs/UI_PLAN.md` first.
     | Trivy | 0.77.0 | `tools/trivy_0.77.0_windows-64bit/trivy.exe` (the vulnerability DB is downloaded by the human on first run) |
     | Nuclei | 3.11.1 | `tools/nuclei_3.11.1_windows_amd64/nuclei.exe` (templates: the human runs `nuclei -update-templates`; they go to `~/nuclei-templates`) |
     | ZAP | 2.17.1 | Docker image `zaproxy/zap-stable@sha256:d0fa70b1…9437c` (pulled by the human; Docker Desktop must be running) |
+    | Alpine.js CSP | 3.17.6 | `src/flawx/dashboard/static/alpine-csp.min.js` (vendored browser asset from `@alpinejs/csp`) |
 
 ## 4. Commands
 

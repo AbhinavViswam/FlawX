@@ -106,6 +106,7 @@ class OrchestratorResult:
     findings: list[Finding] = field(default_factory=list)
     coverage: list[CoverageEntry] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    cancelled: bool = False
 
 
 def path_targets(project_root: Path, config: Config) -> list[Path]:
@@ -215,12 +216,18 @@ def run(
     max_workers: int = DEFAULT_MAX_WORKERS,
     grace_s: float = TIMEOUT_GRACE_S,
     progress: ProgressListener | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> OrchestratorResult:
-    """Run the planned jobs in parallel. Never raises because of a unit."""
+    """Run the planned jobs in parallel. Never raises because of a unit.
+
+    If `cancel_event` is set, no further queued units are scheduled while running ones finish or
+    time out, and `OrchestratorResult.cancelled` is set to True.
+    """
     jobs = scan_plan.jobs
     outcomes: dict[int, UnitResult] = {}
     started: dict[int, float] = {}
     lock = threading.Lock()
+    cancelled = cancel_event is not None and cancel_event.is_set()
 
     def record(key: int, result: UnitResult) -> None:
         with lock:
@@ -239,37 +246,69 @@ def run(
         except Exception:
             log.exception("progress listener failed")
 
-    executor = ThreadPoolExecutor(max_workers=max(1, max_workers), thread_name_prefix="flawx-unit")
-    try:
-        pending: dict[Future[UnitResult], int] = {
-            executor.submit(_call, job, started, key): key for key, job in enumerate(jobs)
-        }
-        while pending:
-            done, _ = wait(pending, timeout=_POLL_S, return_when=FIRST_COMPLETED)
-            for future in done:
-                key = pending.pop(future)
-                job = jobs[key]
-                try:
-                    result = future.result()
-                except Exception as exc:  # units must not raise; contain it anyway
-                    log.exception("unit %s raised", job.label)
-                    duration = time.monotonic() - started.get(key, time.monotonic())
-                    result = _failed(job, f"crashed: {type(exc).__name__}: {exc}", duration)[0]
-                record(key, result)
-            now = time.monotonic()
-            for future, key in list(pending.items()):
-                begin = started.get(key)
-                limit = jobs[key].context.timeout_s + grace_s
-                if begin is not None and now - begin > limit:
-                    log.warning("unit %s exceeded %.0fs; abandoning it", jobs[key].label, limit)
-                    record(key, _failed(jobs[key], f"timed out after {limit:.0f}s", now - begin)[0])
-                    future.cancel()
-                    del pending[future]
-    finally:
-        executor.shutdown(wait=False, cancel_futures=True)
+    limit_workers = max(1, max_workers)
+    if not cancelled and jobs:
+        executor = ThreadPoolExecutor(max_workers=limit_workers, thread_name_prefix="flawx-unit")
+        try:
+            next_idx = 0
+            pending: dict[Future[UnitResult], int] = {}
 
-    output = OrchestratorResult(coverage=list(scan_plan.skipped))
+            def fill_slots() -> None:
+                nonlocal next_idx
+                while (
+                    not (cancel_event is not None and cancel_event.is_set())
+                    and next_idx < len(jobs)
+                    and len(pending) < limit_workers
+                ):
+                    key = next_idx
+                    next_idx += 1
+                    pending[executor.submit(_call, jobs[key], started, key)] = key
+
+            fill_slots()
+            while pending:
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                done, _ = wait(pending, timeout=_POLL_S, return_when=FIRST_COMPLETED)
+                for future in done:
+                    key = pending.pop(future)
+                    job = jobs[key]
+                    try:
+                        result = future.result()
+                    except Exception as exc:  # units must not raise; contain it anyway
+                        log.exception("unit %s raised", job.label)
+                        duration = time.monotonic() - started.get(key, time.monotonic())
+                        result = _failed(job, f"crashed: {type(exc).__name__}: {exc}", duration)[0]
+                    record(key, result)
+                now = time.monotonic()
+                for future, key in list(pending.items()):
+                    begin = started.get(key)
+                    limit = jobs[key].context.timeout_s + grace_s
+                    if begin is not None and now - begin > limit:
+                        log.warning("unit %s exceeded %.0fs; abandoning it", jobs[key].label, limit)
+                        record(
+                            key,
+                            _failed(jobs[key], f"timed out after {limit:.0f}s", now - begin)[0],
+                        )
+                        future.cancel()
+                        del pending[future]
+                if cancel_event is not None and cancel_event.is_set():
+                    cancelled = True
+                if not cancelled:
+                    fill_slots()
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
+
+    output = OrchestratorResult(coverage=list(scan_plan.skipped), cancelled=cancelled)
     for key, job in enumerate(jobs):
+        if key not in outcomes:
+            output.coverage.append(
+                CoverageEntry(
+                    unit=job.label,
+                    status=CoverageStatus.SKIPPED,
+                    note="cancelled before running",
+                )
+            )
+            continue
         result = outcomes[key]
         output.findings.extend(result.findings)
         output.coverage.append(_entry(job, result))
@@ -507,6 +546,7 @@ def scan_units(
     resolve: ResolveFn = system_resolve,
     max_workers: int = DEFAULT_MAX_WORKERS,
     progress: ProgressListener | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> OrchestratorResult:
     """Plan and run: code paths from `code.paths`, URLs from `url.targets`."""
     scan_plan = plan(
@@ -519,4 +559,4 @@ def scan_units(
         confirmed=confirmed,
         resolve=resolve,
     )
-    return run(scan_plan, max_workers=max_workers, progress=progress)
+    return run(scan_plan, max_workers=max_workers, progress=progress, cancel_event=cancel_event)

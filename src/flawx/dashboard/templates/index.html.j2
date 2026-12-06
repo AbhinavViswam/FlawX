@@ -1,58 +1,95 @@
 {% extends "base.html.j2" %}
-{% block title %}FlawX: scan history{% endblock %}
+{% import "_ui.html.j2" as ui %}
+{% block title %}FlawX: dashboard{% endblock %}
 {% block content %}
-<h1>Scan history{% if target %} for <code>{{ target }}</code>{% endif %}</h1>
-{% if target %}<p><a href="/">Show all projects</a></p>{% endif %}
-{% if trend %}
-{% include "trend.html.j2" %}
-{% elif target and scans %}
-<p class="muted">The trend chart appears after the second scan of this project.</p>
-{% elif scans %}
-<p class="muted">Click a project path below to see its history and trend chart.</p>
-{% endif %}
+<div class="lab-banner">
+  <div>
+    <div class="lab-tag">flawx://dashboard · local security console</div>
+    <h1>{% if target %}Project history for <code>{{ target }}</code>{% else %}Security Console{% endif %}</h1>
+  </div>
+  {% if target %}{{ ui.button("Show all projects", kind="secondary", href="/") }}{% endif %}
+</div>
 
-{% if active_job %}
-<p class="notice">A scan is running: <a href="/jobs/{{ active_job.id }}"><code>{{ active_job.path }}</code></a></p>
-{% endif %}
-<form class="new-scan" method="post" action="/scans/new">
+<form id="new-scan" class="new-scan" method="post" action="/scans/new">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <label for="scan-path">Scan a folder</label>
-  <input id="scan-path" type="text" name="path" value="{{ form_path }}" placeholder="C:\code\my-app" required>
-  <select name="profile" aria-label="Profile">
-    <option value=""{% if not form_profile %} selected{% endif %}>profile from flawx.yml (default: standard)</option>
-    {% for p in profiles %}<option value="{{ p.value }}"{% if form_profile == p.value %} selected{% endif %}>{{ p.value }}</option>{% endfor %}
-  </select>
-  <button type="submit" class="button">Scan</button>
+  <input type="hidden" name="origin_form" value="quick">
+  <span class="cmd-prompt" aria-hidden="true">$ flawx scan</span>
+  {{ ui.field("Scan a folder", "path", id="scan-path", value=form_path, placeholder="C:\\code\\my-app", required=True, grow=True) }}
+  {{ ui.select(
+    "Profile",
+    "profile",
+    profile_options,
+    selected=form_profile,
+    id="scan-profile",
+    empty_label="from flawx.yml (default: standard)",
+  ) }}
+  {{ ui.button("Run scan", type="submit") }}
 </form>
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if error %}{{ ui.alert("error", error) }}{% endif %}
+{% if show_wizard %}{% include "_wizard.html.j2" %}{% endif %}
 
 {% if scans %}
-<table class="scans">
-  <thead>
-    <tr><th>Grade</th><th>When (UTC)</th><th>Target</th><th>Profile</th><th>Findings</th><th></th></tr>
-  </thead>
-  <tbody>
-  {% for s in scans %}
-    <tr>
-      <td><span class="grade grade-{{ s.grade.value }}">{{ s.grade.value }}</span></td>
-      <td>{{ s.started_at.strftime("%Y-%m-%d %H:%M") }}</td>
-      <td class="targets">
-        {% for t in s.targets %}<a href="/?target={{ t|urlencode }}" title="History of this project"><code>{{ t }}</code></a>{% if not loop.last %}<br>{% endif %}{% endfor %}
-      </td>
-      <td>{{ s.profile.value }}</td>
-      <td>
-        <span class="total">{{ s.finding_count }}</span>
-        {% for sev in severities %}{% set n = s.summary.get(sev, 0) %}{% if n %}<span class="sev sev-{{ sev.value }}" title="{{ sev.value }}">{{ n }} {{ sev.value }}</span>{% endif %}{% endfor %}
-      </td>
-      <td class="nowrap"><a class="button" href="/scans/{{ s.id|urlencode }}">Open</a> <a href="/scans/{{ s.id|urlencode }}/report">Report</a></td>
-    </tr>
+<section class="grid-cards" aria-label="Summary">
+  <div class="kpi-card">
+    <div class="kpi-label">Latest grade</div>
+    <div class="kpi-value">
+      {{ ui.grade_badge(latest.grade) }}
+      {% if latest.grade.value in ["A", "B"] %}{{ ui.status_pill("done") }}{% elif latest.grade.value == "C" %}{{ ui.status_pill("skipped") }}{% else %}{{ ui.status_pill("failed") }}{% endif %}
+    </div>
+    <div class="kpi-sub">{{ latest.profile.value }} · {{ latest.started_at.strftime("%Y-%m-%d %H:%M") }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Active findings</div>
+    <div class="kpi-value">{{ latest_total }}</div>
+    <div class="kpi-sub">
+      {% if latest_delta is not none %}
+        {% if latest_delta > 0 %}+{{ latest_delta }} vs prior{% elif latest_delta < 0 %}{{ latest_delta }} vs prior{% else %}no change vs prior{% endif %}
+      {% else %}
+        {{ latest_serious }} critical + high
+      {% endif %}
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Critical + High</div>
+    <div class="kpi-value">{{ latest_serious }}</div>
+    <div class="kpi-sub">
+      {% for sev in severities %}{% set n = latest.summary.get(sev, 0) %}{% if n %}{{ ui.severity_badge(sev, count=n) }}{% endif %}{% endfor %}
+      {% if latest_total == 0 %}clean scan{% endif %}
+    </div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Recorded scans</div>
+    <div class="kpi-value">{{ total_scans }}</div>
+    <div class="kpi-sub">{{ project_count }} project{% if project_count != 1 %}s{% endif %} tracked</div>
+  </div>
+</section>
+
+{% if project_chips|length > 1 or target %}
+<nav class="chip-row" aria-label="Filter by project">
+  <span class="kpi-label">Projects:</span>
+  <a class="chip{% if not target %} is-active{% endif %}" href="/">All ({{ project_count }})</a>
+  {% for full, label in project_chips %}
+    <a class="chip{% if target == full %} is-active{% endif %}" href="/?target={{ full|urlencode }}" title="{{ full }}">{{ label }}</a>
   {% endfor %}
-  </tbody>
-</table>
+</nav>
+{% endif %}
+
+{% if trend %}
+  {% include "trend.html.j2" %}
+{% elif target %}
+  <p class="muted">The trend chart appears after the second scan of this project.</p>
 {% else %}
-<div class="empty">
-  <h2>No scans yet</h2>
-  <p>Enter a project folder above and press <b>Scan</b>, or run <code>flawx scan C:\path\to\project</code> in a terminal.</p>
+  <p class="muted">Click a project path below to see its history and trend chart.</p>
+{% endif %}
+
+<div class="page-head">
+  <h2>Recent scans</h2>
+  <a class="button secondary sm" href="/scans">View all scans ({{ total_scans }})</a>
 </div>
+{{ ui.scans_table(scans, severities) }}
+{% else %}
+{% call ui.empty_state("No scans yet") %}
+  <p>Enter a project folder above and press <b>Run scan</b>, or run <code>flawx scan C:\path\to\project</code> in a terminal.</p>
+{% endcall %}
 {% endif %}
 {% endblock %}

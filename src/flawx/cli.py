@@ -11,14 +11,14 @@ import json
 import time
 import webbrowser
 from pathlib import Path
-from typing import Annotated, get_args
+from typing import Annotated
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
 from flawx import __version__
-from flawx.config import ConfigError, ReportFormat, load_config
+from flawx.config import ConfigError, build_scan_config, load_config
 from flawx.core.baseline import write_baseline
 from flawx.core.pipeline import (
     REPORT_FILES,
@@ -28,10 +28,11 @@ from flawx.core.pipeline import (
     run_scan,
     write_reports,
 )
+from flawx.core.tools_status import check_tools_status
 from flawx.log import setup_logging
 from flawx.models import CoverageStatus, FindingStatus, Profile, Severity
 from flawx.report.html import format_location
-from flawx.runners.base import TOOLS, ToolMode, ToolResolver
+from flawx.runners.base import ToolMode
 from flawx.storage.db import StorageError, Store
 
 app = typer.Typer(
@@ -123,34 +124,20 @@ def scan(
         err_console.print(f"[red]Not a directory: {path}[/red]")
         raise typer.Exit(code=EXIT_ERROR)
 
-    overrides: dict[str, object] = {}
-    if profile is not None:
-        overrides["profile"] = profile.value
-    if formats:
-        unknown = sorted(set(formats) - set(get_args(ReportFormat)))
-        if unknown:
-            err_console.print(f"[red]Unknown report format(s): {', '.join(unknown)}[/red]")
-            raise typer.Exit(code=EXIT_ERROR)
-        overrides["report.formats"] = formats
-    if output is not None:
-        overrides["report.output_dir"] = str(output)
-    if fail_on is not None:
-        overrides["fail_on"] = fail_on.value
     try:
-        config = load_config(root, config_file, overrides)
+        config = build_scan_config(
+            root,
+            config_file=config_file,
+            profile=profile,
+            formats=formats,
+            output=output,
+            fail_on=fail_on,
+            urls=url or (),
+            images=image or (),
+        )
     except ConfigError as exc:
         err_console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=EXIT_ERROR) from exc
-    if url:
-        targets = [*config.url.targets, *(u for u in url if u not in config.url.targets)]
-        config = config.model_copy(
-            update={"url": config.url.model_copy(update={"targets": targets})}
-        )
-    if image:
-        images = [*config.image.targets, *(i for i in image if i not in config.image.targets)]
-        config = config.model_copy(
-            update={"image": config.image.model_copy(update={"targets": images})}
-        )
 
     store = None
     if not no_save:
@@ -506,8 +493,8 @@ def routes(
 @app.command()
 def doctor() -> None:
     """Show which external tools are available and how they will run."""
-    resolver = ToolResolver()
-    docker = resolver.docker_path()
+    status = check_tools_status(check_daemon=False)
+    docker = status.docker.path
     console.print(f"Docker: {docker if docker else '[yellow]not found[/yellow]'}")
 
     table = Table(title="External tools")
@@ -517,28 +504,16 @@ def doctor() -> None:
     table.add_column("Supported")
     table.add_column("Details", overflow="fold")
     styles = {ToolMode.BINARY: "green", ToolMode.DOCKER: "cyan", ToolMode.MISSING: "red"}
-    missing = 0
-    for spec in TOOLS.values():
-        resolved = resolver.resolve(spec)
-        if resolved.mode is ToolMode.BINARY:
-            details = resolved.executable or ""
-            if resolved.note:
-                details += f" ({resolved.note})"
-        elif resolved.mode is ToolMode.DOCKER:
-            details = f"via Docker image {resolved.image}"
-            if resolved.note:
-                details += f" ({resolved.note})"
-        else:
-            missing += 1
-            details = resolved.note
-        style = styles[resolved.mode]
+    for row in status.tools:
+        style = styles[row.mode]
         table.add_row(
-            spec.name,
-            f"[{style}]{resolved.mode.value}[/{style}]",
-            resolved.version or ("-" if resolved.mode is not ToolMode.BINARY else "?"),
-            spec.version_range if spec.version_args else "-",
-            details,
+            row.name,
+            f"[{style}]{row.mode.value}[/{style}]",
+            row.version or ("-" if row.mode is not ToolMode.BINARY else "?"),
+            row.supported,
+            row.details,
         )
     console.print(table)
+    missing = status.missing_count
     if missing:
         console.print(f"{missing} tool(s) missing: scans skip them and say so in the report.")

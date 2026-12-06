@@ -1,3 +1,4 @@
+{% import "_ui.html.j2" as ui %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,19 +6,96 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>{% block title %}FlawX{% endblock %}</title>
-<link rel="stylesheet" href="/static/flawx.css">
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg?v={{ version }}">
+<link rel="stylesheet" href="/static/flawx.css?v={{ version }}">
 <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "selfRequestsOnly": true, "historyCacheSize": 0}'>
-<script src="/static/htmx.min.js" defer></script>
+<script src="/static/htmx.min.js?v={{ version }}" defer></script>
+<script src="/static/flawx.js?v={{ version }}" defer></script>
+<script src="/static/alpine-csp.min.js?v={{ version }}" defer></script>
 {% block head %}{% endblock %}
 </head>
 <body>
-<nav>
-  <a class="brand" href="/">FlawX</a>
-  <span class="muted">local dashboard · v{{ version }}</span>
-</nav>
-<main>
-{% block content %}{% endblock %}
-</main>
-<footer class="muted">Runs only on this computer (127.0.0.1). History: <code>{{ db_path }}</code></footer>
+<div class="shell">
+  <aside class="sidebar" aria-label="Primary navigation" x-data="navDrawer">
+    <div class="sidebar-head">
+      <a class="brand" href="/">
+        <span class="brand-logo" aria-hidden="true"></span>
+        <span>FlawX</span>
+      </a>
+      <span class="brand-ver">v{{ version }}</span>
+      <button type="button" class="sidebar-toggle" x-on:click="toggle" x-bind:aria-expanded="open">Menu</button>
+    </div>
+    <div class="sidebar-body" x-bind:class="open ? 'sidebar-body is-open' : 'sidebar-body'">
+      <nav>
+        <div class="nav-section">Console</div>
+        <ul class="nav-list">
+          <li><a class="nav-link{% if active_nav|default('') == 'dashboard' %} is-active{% endif %}" href="/">Dashboard</a></li>
+          <li><a class="nav-link{% if active_nav|default('') == 'new-scan' %} is-active{% endif %}" href="/scan">New scan</a></li>
+          <li><a class="nav-link{% if active_nav|default('') == 'scans' %} is-active{% endif %}" href="/scans">Scans</a></li>
+        </ul>
+        <div class="nav-section">Workspace</div>
+        <ul class="nav-list">
+          <li><a class="nav-link{% if active_nav|default('') == 'projects' %} is-active{% endif %}" href="/projects">Projects</a></li>
+          <li><a class="nav-link{% if active_nav|default('') == 'tools' %} is-active{% endif %}" href="/tools">Tools</a></li>
+          <li><a class="nav-link{% if active_nav|default('') == 'settings' %} is-active{% endif %}" href="/settings">Settings</a></li>
+        </ul>
+        <div class="nav-section">System</div>
+        <ul class="nav-list">
+          <li>
+            {% call ui.modal("About FlawX", "About", trigger_class="nav-link nav-btn") %}
+              <p><strong>FlawX v{{ version }}</strong> — local-first open-source web security scanner.</p>
+              <p>The dashboard runs only on <code>127.0.0.1</code> with strict CSP and per-run CSRF protection. Scan results never leave your machine.</p>
+              <dl class="meta-grid">
+                <dt>Database</dt><dd><code>{{ db_path }}</code></dd>
+                <dt>License</dt><dd>Apache-2.0</dd>
+              </dl>
+              <div class="wizard-about" x-data="wizard">
+                <p class="muted" x-show="wasDismissed()">First-run wizard was dismissed.</p>
+                <div class="form-actions">
+                  <a class="button secondary sm" href="/?wizard=1">Open first-run wizard</a>
+                  <button type="button" class="button secondary sm" x-show="wasDismissed()" x-on:click="restore">Show on empty dashboard again</button>
+                </div>
+              </div>
+            {% endcall %}
+          </li>
+        </ul>
+      </nav>
+      <div class="sidebar-foot" x-data="themeToggle">
+        <div class="node-badge"><span class="pulse-dot" aria-hidden="true"></span><span>127.0.0.1:{{ port|default(7878) }} · LOCAL</span></div>
+        <div class="theme-label">Theme</div>
+        <div class="theme-switch" role="group" aria-label="Theme">
+          <button type="button" class="theme-opt" x-bind:class="is('system') ? 'theme-opt is-active' : 'theme-opt'" x-bind:aria-pressed="is('system')" x-on:click="set('system')">System</button>
+          <button type="button" class="theme-opt" x-bind:class="is('dark') ? 'theme-opt is-active' : 'theme-opt'" x-bind:aria-pressed="is('dark')" x-on:click="set('dark')">Dark</button>
+          <button type="button" class="theme-opt" x-bind:class="is('light') ? 'theme-opt is-active' : 'theme-opt'" x-bind:aria-pressed="is('light')" x-on:click="set('light')">Light</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <div class="main-col">
+    {% if active_job|default(none) %}
+    <div class="job-strip" role="status" aria-live="polite">
+      <span class="pulse-dot" aria-hidden="true"></span>
+      {{ ui.status_pill("running") }}
+      <span>A scan is running: <a href="/jobs/{{ active_job.id }}"><code>{{ active_job.display_target }}</code></a></span>
+    </div>
+    {% endif %}
+    {% if active_watch|default(none) and active_watch.running %}
+    <div class="job-strip" role="status" aria-live="polite">
+      <span class="pulse-dot" aria-hidden="true"></span>
+      {{ ui.status_pill("running") }}
+      <span>Watching <a href="/projects/detail?path={{ active_watch.project_root|urlencode }}"><code>{{ active_watch.project_root }}</code></a></span>
+      <form class="inline-form" method="post" action="/watch/stop">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="path" value="{{ active_watch.project_root }}">
+        {{ ui.button("Stop", kind="danger", type="submit", size="sm") }}
+      </form>
+    </div>
+    {% endif %}
+    <main class="workspace">
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="footer">local-only 127.0.0.1 · db: <code>{{ db_path }}</code></footer>
+  </div>
+</div>
 </body>
 </html>

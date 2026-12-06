@@ -44,6 +44,7 @@ def fake_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     monkeypatch.setenv("PATH", str(bin_dir))
+    monkeypatch.setenv("FLAWX_HOME", str(tmp_path / "flawx_home"))
     return bin_dir
 
 

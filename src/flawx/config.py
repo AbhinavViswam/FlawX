@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -42,6 +42,7 @@ DEFAULT_EXCLUDE = (
     ".ruff_cache",
 )
 ReportFormat = Literal["html", "json", "sarif", "markdown", "badge"]
+REPORT_FORMATS: tuple[str, ...] = get_args(ReportFormat)
 AiProvider = Literal["ollama", "anthropic", "openai"]
 
 
@@ -149,6 +150,81 @@ def load_config(
         return Config.model_validate(raw)
     except ValidationError as exc:
         raise ConfigError(_format_validation_error(exc, source)) from exc
+
+
+def build_scan_config(
+    project_root: Path | None = None,
+    *,
+    config_file: Path | None = None,
+    profile: Profile | None = None,
+    formats: Sequence[str] | None = None,
+    output: Path | None = None,
+    fail_on: Severity | None = None,
+    urls: Sequence[str] = (),
+    images: Sequence[str] = (),
+    env: Mapping[str, str] | None = None,
+) -> Config:
+    """Load `flawx.yml` (if any) and merge CLI/UI scan options into a Config."""
+    overrides: dict[str, Any] = {}
+    if profile is not None:
+        overrides["profile"] = profile.value
+    if formats:
+        unknown = sorted(set(formats) - set(REPORT_FORMATS))
+        if unknown:
+            raise ConfigError(f"Unknown report format(s): {', '.join(unknown)}")
+        overrides["report.formats"] = list(formats)
+    if output is not None:
+        overrides["report.output_dir"] = str(output)
+    if fail_on is not None:
+        overrides["fail_on"] = fail_on.value
+
+    if project_root is not None:
+        config = load_config(project_root, config_file, overrides, env=env)
+    elif config_file is not None:
+        config = load_config(config_file.parent, config_file, overrides, env=env)
+        config = config.model_copy(update={"code": config.code.model_copy(update={"paths": []})})
+    else:
+        raw: dict[str, Any] = {}
+        for dotted, value in overrides.items():
+            _set_dotted(raw, dotted, value)
+        try:
+            config = Config.model_validate(raw)
+        except ValidationError as exc:
+            raise ConfigError(_format_validation_error(exc, "defaults")) from exc
+        config = config.model_copy(update={"code": config.code.model_copy(update={"paths": []})})
+
+    if urls:
+        targets = [*config.url.targets, *(u for u in urls if u not in config.url.targets)]
+        config = config.model_copy(
+            update={"url": config.url.model_copy(update={"targets": targets})}
+        )
+    if images:
+        img_targets = [*config.image.targets, *(i for i in images if i not in config.image.targets)]
+        config = config.model_copy(
+            update={"image": config.image.model_copy(update={"targets": img_targets})}
+        )
+    return config
+
+
+def dump_config(config: Config) -> str:
+    """Serialize a validated `Config` back to clean YAML text."""
+    data = config.model_dump(mode="json")
+    return yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+
+
+def validate_yaml_config(yaml_text: str) -> Config:
+    """Validate raw `flawx.yml` text in a temp directory without needing live env secrets."""
+    import tempfile
+
+    raw_env_names = set(_ENV_PATTERN.findall(yaml_text))
+    env = {
+        **os.environ,
+        **{name: os.environ.get(name, f"__flawx_env_{name}__") for name in raw_env_names},
+    }
+    with tempfile.TemporaryDirectory(prefix="flawx-cfg-") as tmp_dir:
+        tmp_path = Path(tmp_dir) / CONFIG_FILENAME
+        tmp_path.write_text(yaml_text, encoding="utf-8")
+        return load_config(Path(tmp_dir), config_path=tmp_path, env=env)
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:

@@ -1,0 +1,47 @@
+{% extends "base.html.j2" %}
+{% import "_ui.html.j2" as ui %}
+{% block title %}FlawX: projects{% endblock %}
+{% block content %}
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/">dashboard</a> / projects</p>
+<div class="page-head">
+  <h1>Projects <span class="muted mono">({{ projects|length }})</span></h1>
+</div>
+
+{% if projects %}
+<div class="grid-cards">
+  {% for p in projects %}
+  <section class="kpi-card">
+    <div class="page-head">
+      <div>
+        <div class="kpi-label">{{ p.scan_count }} scan{% if p.scan_count != 1 %}s{% endif %}</div>
+        <h2><a href="/projects/detail?path={{ p.path|urlencode }}">{{ p.label }}</a></h2>
+      </div>
+      {{ ui.grade_badge(p.latest.grade) }}
+    </div>
+    <p class="muted mono"><code>{{ p.path }}</code></p>
+    <p class="kpi-sub">
+      Latest: {{ p.latest.started_at.strftime("%Y-%m-%d %H:%M") }} UTC · {{ p.latest.finding_count }} finding{% if p.latest.finding_count != 1 %}s{% endif %}
+    </p>
+    {% if p.trend %}
+    <svg class="trend-chart" viewBox="0 0 {{ p.trend.width }} {{ p.trend.height }}" role="img" aria-label="Trend for {{ p.label }}">
+      {% for t in p.trend.ticks %}
+      <line class="grid" x1="{{ p.trend.plot_left }}" x2="{{ p.trend.plot_right }}" y1="{{ '%.1f'|format(t.y) }}" y2="{{ '%.1f'|format(t.y) }}"></line>
+      {% endfor %}
+      {% for s in p.trend.series %}
+      <polyline class="line line-{{ s.severity.value }}" points="{{ s.polyline }}"></polyline>
+      {% endfor %}
+    </svg>
+    {% else %}
+    <p class="muted">Scan again to build a trend chart.</p>
+    {% endif %}
+    <div class="form-actions">
+      {{ ui.button("Open project", kind="primary", size="sm", href="/projects/detail?path=" ~ (p.path|urlencode)) }}
+      {{ ui.button("Settings", kind="secondary", size="sm", href="/settings?path=" ~ (p.path|urlencode)) }}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+  {{ ui.empty_state("No local project folders in history yet", "Scan a project folder to inspect its routes, .flawxignore rules, baseline, and mechanical fix patches.", action_href="/scan", action_label="New scan") }}
+{% endif %}
+{% endblock %}

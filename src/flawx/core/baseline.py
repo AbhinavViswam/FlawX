@@ -256,3 +256,16 @@ def append_ignore_rule(project_root: Path, line: str, note: str) -> int:
     with path.open("a", encoding="utf-8", newline="\n") as handle:
         handle.write(f"{prefix}{comment}\n{line}\n")
     return (existing + prefix).count("\n") + 2
+
+
+def remove_ignore_line(project_root: Path, line_number: int) -> bool:
+    """Delete 1-based `line_number` from `<project>/.flawxignore` without altering other lines."""
+    path = project_root / IGNORE_FILENAME
+    if line_number < 1 or not path.is_file():
+        return False
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    if line_number > len(lines):
+        return False
+    del lines[line_number - 1]
+    path.write_text("".join(lines), encoding="utf-8", newline="")
+    return True

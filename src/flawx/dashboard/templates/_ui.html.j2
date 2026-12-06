@@ -1,0 +1,221 @@
+{# Shared UI component macros for the FlawX dashboard (FX-084, UI_PLAN §6).
+   No |safe on untrusted values; no inline scripts or inline styles. #}
+
+{% macro button(label, kind="primary", type="button", href=None, size="md", name=None, value=None, aria_label=None, extra_class="") %}
+  {%- set cls = "button" -%}
+  {%- if kind != "primary" %}{% set cls = cls ~ " " ~ kind %}{% endif -%}
+  {%- if size != "md" %}{% set cls = cls ~ " " ~ size %}{% endif -%}
+  {%- if extra_class %}{% set cls = cls ~ " " ~ extra_class %}{% endif -%}
+  {%- if href is not none -%}
+    <a class="{{ cls }}" href="{{ href }}"{% if aria_label %} aria-label="{{ aria_label }}"{% endif %}>{{ label }}</a>
+  {%- else -%}
+    <button type="{{ type }}" class="{{ cls }}"{% if name %} name="{{ name }}"{% endif %}{% if value is not none %} value="{{ value }}"{% endif %}{% if aria_label %} aria-label="{{ aria_label }}"{% endif %}>{{ label }}</button>
+  {%- endif -%}
+{% endmacro %}
+
+{% macro card(title=None, extra_class="") %}
+<section class="card{% if extra_class %} {{ extra_class }}{% endif %}">
+  {% if title %}<h2>{{ title }}</h2>{% endif %}
+  {{ caller() }}
+</section>
+{% endmacro %}
+
+{% macro severity_badge(sev, count=None) %}
+  {%- set s = sev.value if sev.value is defined else sev -%}
+  <span class="sev sev-{{ s }}" title="{{ s }}">{% if count is not none %}{{ count }} {% endif %}{{ s }}</span>
+{% endmacro %}
+
+{% macro grade_badge(grade, size="md") %}
+  {%- set g = grade.value if grade.value is defined else grade -%}
+  <span class="grade{% if size == 'lg' %} grade-lg{% endif %} grade-{{ g }}">{{ g }}</span>
+{% endmacro %}
+
+{% macro status_pill(status) %}
+  {%- set s = status.value if status.value is defined else status -%}
+  <span class="pill pill-{{ s }} st-{{ s }}">{{ s }}</span>
+{% endmacro %}
+
+{% macro alert(kind, text) %}
+<div class="alert alert-{{ kind }}"{% if kind == "error" %} role="alert"{% endif %}>{{ text }}</div>
+{% endmacro %}
+
+{% macro empty_state(title, text=None, action_href=None, action_label=None) %}
+<div class="empty">
+  <h2>{{ title }}</h2>
+  {% if text %}<p>{{ text }}</p>{% endif %}
+  {% if caller is defined %}{{ caller() }}{% endif %}
+  {% if action_href and action_label %}
+    <p>{{ button(action_label, kind="primary", href=action_href) }}</p>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro field(label, name, id=None, type="text", value="", placeholder="", help=None, error=None, required=False, maxlength=None, min=None, grow=False) %}
+  {%- set fid = id or ("field-" ~ name) -%}
+  <div class="field{% if grow %} grow{% endif %}">
+    <label class="field-label" for="{{ fid }}">{{ label }}</label>
+    <input
+      class="input"
+      id="{{ fid }}"
+      type="{{ type }}"
+      name="{{ name }}"
+      value="{{ value }}"
+      {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+      {% if maxlength is not none %}maxlength="{{ maxlength }}"{% endif %}
+      {% if min is not none %}min="{{ min }}"{% endif %}
+      {% if required %}required{% endif %}
+    >
+    {% if help %}<span class="field-help">{{ help }}</span>{% endif %}
+    {% if error %}<span class="field-error" role="alert">{{ error }}</span>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro select(label, name, options, selected="", id=None, multiple=False, size=None, help=None, empty_label=None) %}
+  {%- set sid = id or ("select-" ~ name) -%}
+  <div class="field">
+    {% if label %}<label class="field-label" for="{{ sid }}">{{ label }}</label>{% endif %}
+    <select
+      class="input"
+      id="{{ sid }}"
+      name="{{ name }}"
+      {% if not label %}aria-label="{{ name }}"{% endif %}
+      {% if multiple %}multiple{% endif %}
+      {% if size is not none %}size="{{ size }}"{% endif %}
+    >
+      {% if empty_label is not none %}
+        <option value=""{% if not selected %} selected{% endif %}>{{ empty_label }}</option>
+      {% endif %}
+      {% for val, text in options %}
+        {% if multiple %}
+          <option value="{{ val }}"{% if val in selected %} selected{% endif %}>{{ text }}</option>
+        {% else %}
+          <option value="{{ val }}"{% if selected == val %} selected{% endif %}>{{ text }}</option>
+        {% endif %}
+      {% endfor %}
+    </select>
+    {% if help %}<span class="field-help">{{ help }}</span>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro checkbox(label, name, value, checked=False) %}
+  <label class="checkbox-label"><input type="checkbox" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}> {{ label }}</label>
+{% endmacro %}
+
+{% macro tabs(items, default_tab="") %}
+  {%- set initial = default_tab or (items[0][0] if items else "") -%}
+  <div x-data="tabs('{{ initial }}')">
+    <div class="tabs-bar" role="tablist">
+      {% for tab_id, tab_label in items %}
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        x-bind:class="is('{{ tab_id }}') ? 'tab-btn is-active' : 'tab-btn'"
+        x-bind:aria-selected="is('{{ tab_id }}')"
+        x-on:click="select('{{ tab_id }}')"
+      >{{ tab_label }}</button>
+      {% endfor %}
+    </div>
+    {{ caller() }}
+  </div>
+{% endmacro %}
+
+{% macro tab_panel(tab_id) %}
+<div class="tab-panel" role="tabpanel" x-show="is('{{ tab_id }}')" x-cloak>
+  {{ caller() }}
+</div>
+{% endmacro %}
+
+{% macro modal(title, trigger_label, trigger_kind="secondary", trigger_class="") %}
+<div x-data="modal" x-on:keydown.escape.window="hide">
+  <button type="button" class="{{ trigger_class or ('button ' ~ trigger_kind) }}" x-on:click="show">{{ trigger_label }}</button>
+  <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="{{ title }}" x-show="open" x-cloak>
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h2>{{ title }}</h2>
+        <button type="button" class="button secondary sm" x-on:click="hide" aria-label="Close">Close</button>
+      </div>
+      <div class="modal-body">
+        {{ caller() }}
+      </div>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro copy_button(text="", label="Copy", target_id=None) %}
+<button type="button" class="button secondary sm" x-data="copy"{% if text %} data-copy="{{ text }}"{% endif %}{% if target_id %} data-copy-target="{{ target_id }}"{% endif %} data-label="{{ label }}" x-on:click="run" x-text="label()">{{ label }}</button>
+{% endmacro %}
+
+{% macro table_wrap() %}
+<div class="table-wrap">
+  {{ caller() }}
+</div>
+{% endmacro %}
+
+{% macro scans_table(scans, severities) %}
+<div class="table-wrap">
+  <table class="scans">
+    <thead>
+      <tr><th>Grade</th><th>When (UTC)</th><th>Target</th><th>Profile</th><th>Findings</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for s in scans %}
+      <tr>
+        <td>{{ grade_badge(s.grade) }}</td>
+        <td class="nowrap">{{ s.started_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td class="targets">
+          {% for t in s.targets %}<a href="/?target={{ t|urlencode }}" title="History of this project"><code>{{ t }}</code></a>{% if not loop.last %}<br>{% endif %}{% endfor %}
+        </td>
+        <td>{{ s.profile.value }}</td>
+        <td>
+          <span class="total">{{ s.finding_count }}</span>
+          {% for sev in severities %}{% set n = s.summary.get(sev, 0) %}{% if n %}{{ severity_badge(sev, count=n) }}{% endif %}{% endfor %}
+        </td>
+        <td class="nowrap">
+          {{ button("Open", kind="primary", size="sm", href="/scans/" ~ (s.id|urlencode)) }}
+          <a class="button secondary sm" href="/scans/{{ s.id|urlencode }}/report">Report</a>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% macro progress_list(done, running=(), skipped=(), empty_text="No units were run.") %}
+<div class="table-wrap">
+  <table class="findings">
+    <thead><tr><th>Check</th><th>Status</th><th>Time</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for e in done %}
+      <tr>
+        <td>{{ e.unit }}</td>
+        <td>{{ status_pill(e.status) }}</td>
+        <td class="nowrap">{{ "%.1f"|format(e.duration_s) }} s</td>
+        <td>{{ e.note }}</td>
+      </tr>
+    {% endfor %}
+    {% for label in running %}
+      <tr>
+        <td>{{ label }}</td>
+        <td>{{ status_pill("running") }}</td>
+        <td></td>
+        <td></td>
+      </tr>
+    {% endfor %}
+    {% for e in skipped %}
+      <tr>
+        <td>{{ e.unit }}</td>
+        <td>{{ status_pill("skipped") }}</td>
+        <td></td>
+        <td>{{ e.note }}</td>
+      </tr>
+    {% endfor %}
+    {% if not done and not running and not skipped %}
+      <tr><td colspan="4" class="muted">{{ empty_text }}</td></tr>
+    {% endif %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}

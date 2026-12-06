@@ -1,0 +1,16 @@
+{% extends "base.html.j2" %}
+{% import "_ui.html.j2" as ui %}
+{% block title %}FlawX: scans{% endblock %}
+{% block content %}
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/">dashboard</a> / scans</p>
+<div class="page-head">
+  <h1>Scans{% if target %} for <code>{{ target }}</code>{% endif %} <span class="muted mono">({{ scans|length }})</span></h1>
+  {% if target %}{{ ui.button("Show all projects", kind="secondary", href="/scans") }}{% endif %}
+</div>
+
+{% if scans %}
+  {{ ui.scans_table(scans, severities) }}
+{% else %}
+  {{ ui.empty_state("No scans yet", "Start a scan from the Dashboard or run flawx scan in a terminal.", action_href="/", action_label="Go to Dashboard") }}
+{% endif %}
+{% endblock %}
