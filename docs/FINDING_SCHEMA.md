@@ -24,7 +24,7 @@ Changes require an ADR (AGENTS.md section 3.1). Adding optional fields is allowe
 | `references` | list[str] | yes (may be empty) | URLs |
 | `sources` | list[str] | yes | Tools/checks that reported it, e.g. `["opengrep", "zap"]` |
 | `status` | enum | yes | `new` `existing` `fixed` `ignored` (set by baseline/triage) |
-| `extra` | dict[str, Any] | no | Tool-specific details; consumers must not depend on them. Known key: `reachability` = `imported` / `not-imported` on npm dependency findings for direct dependencies (FX-073; `not-imported` also lowers `confidence` one step) |
+| `extra` | dict[str, Any] | no | Tool-specific details; consumers must not depend on them. Known key: `reachability` = `imported` / `not-imported` on npm dependency findings for direct dependencies (FX-073; `not-imported` also lowers `confidence` one step); `handler` (`file:line`), `route` (`METHOD /path`), `confirmed_by` (code rule ids) on URL findings and `confirmed_at` (URLs) on code findings (FX-065) |
 
 ## Location (one of these kinds)
 | Field | Type | Used by |

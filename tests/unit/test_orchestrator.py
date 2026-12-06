@@ -314,7 +314,11 @@ def test_orchestrator_scan_units_skips_missing_opengrep(
         "web-passive",
         "zap-baseline",
         "nuclei",
+        "access-control",
+        "trivy-image",
+        "zap-active",
     }
+    assert by_unit["trivy-image"].note == "no image target"
     assert by_unit["web-passive"].note == "no url target"
     assert by_unit["zap-baseline"].note == "no url target"
     tools = [c for c in result.coverage if c.unit not in ("project-hygiene", "web-passive")]
@@ -322,3 +326,15 @@ def test_orchestrator_scan_units_skips_missing_opengrep(
     assert by_unit["project-hygiene"].status is CoverageStatus.RAN  # native, needs no tool
     assert "not in a git repository" in by_unit["gitleaks-history"].note
     assert result.findings == []
+
+
+def test_orchestrator_url_jobs_get_the_code_roots() -> None:
+    p = plan(
+        [url_unit("headers"), code_unit("code")],
+        Config(),
+        paths=[Path("app")],
+        urls=["http://localhost:3000"],
+    )
+    contexts = {j.unit.id: j.context for j in p.jobs}
+    assert contexts["headers"].code_roots == (Path("app"),)  # route map for FX-078
+    assert contexts["headers"].path is None

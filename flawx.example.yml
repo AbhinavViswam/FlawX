@@ -17,6 +17,14 @@ url:
   auth:
     headers: {}              # e.g. {"Authorization": "Bearer ${FLAWX_TOKEN}"}; env vars are expanded
     cookies: {}
+  auth_b:                    # a second, normal user for IDOR/BOLA tests (deep profile, gated)
+    headers: {}              # e.g. {"Authorization": "Bearer ${FLAWX_TOKEN_B}"}
+    cookies: {}
+  har: null                  # optional HAR recording of user A browsing the app (requests to replay)
+  openapi: null              # optional OpenAPI/Swagger file; its GET operations are replayed too
+
+image:
+  targets: []               # local container images to scan with trivy, e.g. ["myapp:latest"] (never pulled)
 
 report:
   formats: [html, json]      # html | json | sarif | markdown

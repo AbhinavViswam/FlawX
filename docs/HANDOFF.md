@@ -1004,3 +1004,98 @@ and a public repo), live Nuclei templates/ZAP in the URL scan.
   followed.
 - CHECKS FX-AC-006 → partial; new task FX-078 (runtime part).
 **Checks:** ruff ✅ · mypy ✅ · pytest ✅ (872 passed).
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-078
+**Done:** FX-AC-006 runtime part: `checks/web/routes.py` (web check `unauthenticated-routes`,
+profile S, part of the `web-passive` unit).
+- Orchestrator: `UnitContext.code_roots` = the scan's PATH targets, given to URL units too;
+  `web_base.run(..., code_roots=)` → `WebContext.code_roots`.
+- `WebClient.request/get(..., anonymous=True)`: a second lazily created client without the
+  `url.auth` headers/cookies and with its cookie jar cleared before every request.
+- Product decisions (made by the agent; the human said "go with the next"): local targets only;
+  GET routes only, `:param` → `1`, wildcard/ANY routes skipped; `PUBLIC_PATHS` (`/`, login/logout/
+  signup/register/password reset/oauth callback, health/ready/live/status/ping/version, robots,
+  sitemap, favicon, manifest, .well-known) skipped; "open" = 2xx, not equal to the soft-404 probe,
+  not redirected to a login page. One medium/medium-confidence finding per open route (CWE-306,
+  A01). Evidence = status/type/size/definition site, never the body. Max 25 routes.
+- Note: GET handlers can have side effects (the demo's `/tools/ping` runs `ping`), which is the
+  same as a crawler. That's one more reason the check is local-only.
+- Live on the demo: 3 open routes (/tools/ping, /users, /users/:id); /me (requireUser) protected,
+  /login skipped. Tests: `test_web_routes.py` (19), orchestrator +1, integration +1.
+- Seeding *other* URL checks with the route list is left to FX-065 (correlation).
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (899 passed incl. 8 integration) · opengrep rule tests ✅ (40).
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-063, FX-062, FX-065
+**Done:**
+- **FX-063** `access/jwt.py` (pure: parse, forge `alg:none`/stripped/altered variants, offline
+  weak-HS secret wordlist, expired re-signed copy, find the JWT in `url.auth`) and
+  `access/control.py`: the **gated** `access-control` unit (deep profile or `url.active`; ADR-006;
+  ≤120 requests). JWT test needs a probe route that accepts the token and refuses anonymous
+  requests (protected GET routes from the route map, then `/me`-style fallbacks). Login rate limit:
+  ≤15 wrong-password JSON POSTs for a made-up user; 429/Retry-After/RateLimit-Remaining:0/"too
+  many" text = limited. `WebClient.request(..., content=)` added for the POSTs.
+- **FX-062** `access/idor.py` (ADR-018): user B = new `url.auth_b`, request list = new `url.har`
+  (GET 2xx entries on the target host) or protected GET routes from code. Per request: as A (must
+  be 2xx), anonymous (same data → FX-AC-002), as B (same data and anonymous refused → FX-AC-003 on
+  admin paths, FX-AC-001 on object URLs with numeric/UUID/ObjectId segments or id-like query
+  params). Same data = identical/JSON-equal or ≥0.9 leaf overlap ignoring volatile keys. **GET
+  replay only.** Order in the unit: JWT → IDOR → rate limit (failed logins last, they could trigger
+  an IP block). FX-079 (OpenAPI as a request source) added.
+- **FX-065** `core/correlate.py`, in `run_scan` after reachability: URL findings matched to the most
+  specific route (method + path regex) get `extra.handler/route`. A code finding in the handler file
+  with an overlapping CWE raises the URL finding's confidence one step (`confirmed_by`) and gets
+  `confirmed_at`. Shown in the HTML report and dashboard. Documented in FINDING_SCHEMA `extra`.
+**Verified live on the demo:** access-control: FX-AC-004 critical (all 3 forged variants accepted on
+/me; the demo uses jwt.decode) + FX-AC-005 (15×200 on POST /login), 20 requests, no token in output.
+Full code+URL scan: FX-AC-006 findings linked to src/routes/tools.js:6, users.js:12, users.js:6.
+The demo shows no IDOR via two sessions (every token has id 1 and /users/:id is fully public), so
+FX-AC-001..003 are covered by respx tests with a fake API (both a correct and a broken twin).
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (944 passed) · integration ✅ (9).
+**Next:** FX-079 (OpenAPI source), FX-075 (`flawx watch`), FX-071 (`flawx fix --dry-run`). Needing the
+human: FX-053/052 (Docker image, Action), FX-060/061/066 (ZAP active, sqlmap, intrusive Nuclei:
+downloads/Docker), FX-038.
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-079, FX-075, FX-071 (+ FX-076, FX-070 blocked)
+**Done:**
+- **FX-079** `access/openapi.py` + `url.openapi` (ADR-019): GET operations of OpenAPI 3.x / Swagger 2
+  (JSON/YAML) replayed by the IDOR test; params from example/default/enum, ints → 1, uuid → fixed
+  UUID, unfillable path params skipped; FX-AC-002 only where the spec declares security.
+- **FX-075** `core/watch.py` + `flawx watch` (ADR-020): stdlib mtime polling, debounce, code-only
+  quick re-scan, prints appeared/resolved findings; nothing saved. Verified live (a planted JWT
+  secret showed up ~1 s after the save).
+- **FX-071** `core/fix.py` + `flawx fix` (ADR-021): patch file only (cookie flags, helmet + package.json,
+  direct-dependency bumps from the JSON report). On a copy of the demo the patch passed
+  `git apply --check` and applied cleanly. CRLF-safe regexes (bug found by the tests on Windows:
+  `write_text` produces CRLF and `.*` swallowed the `
+`).
+- Lesson again: shell heredocs mangle regex backslashes and tabs. Fixed with a Write-tool script.
+**Blocked:** FX-076 (`--image`: needs Docker Desktop running to record a real `trivy image`
+fixture). FX-070 (AI: needs the `anthropic` SDK installed by the human plus a decision on which
+providers to support; the config already lists ollama/anthropic/openai).
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (976 passed) · integration ✅ (9).
+
+## 2026-12-05 · Claude (Opus 5.5) · Task(s): FX-076, FX-060 (Docker Desktop running)
+**Done:**
+- **FX-076** (ADR-022): `flawx scan --image NAME` / `image.targets`, new `TargetKind.IMAGE`, unit
+  `trivy-image` = `trivy image --image-src docker,podman,containerd --scanners vuln`: local images
+  only, never pulled. Parser: `ArtifactType == container_image` → FX-CT-007 on `image` locations
+  (fingerprints differ from fs scans), plus new **FX-CT-008** (OS end of support, from
+  `Metadata.OS.EOSL`). Fixture `tests/fixtures/trivy/image-alpine.json` = real run on the
+  user's local alpine:3.20 (2 musl CVEs, EOSL). Integration test `test_scan_image.py`
+  (skips without Docker/the image).
+- **FX-060**: `runners/zap.py` refactored into `_execute()` shared by `run` (baseline) and new
+  `run_active` (`zap-full-scan.py`, 30 min cap, `-z -silent`). Unit `zap-active` is **gated**
+  (ADR-006) and deep-only. FX-ACT-005: the first `url.auth` header (or the cookies as a Cookie
+  header) goes in via ZAP_AUTH_HEADER/_VALUE/_SITE env vars → run_docker's private env-file,
+  never argv. Parser `umbrella=` parameter: unmapped active alerts → FX-ACT-001 (per parameter;
+  added to dedupe UMBRELLA_RULES). ZAP 40034 (.env leak) → FX-WEB-009 so it merges with the native
+  check. Fixture `tests/fixtures/zap/full-scan.json` = real full scan of the demo (162 s, 11
+  findings incl. a **high DOM XSS**; no secrets or session ids inside).
+**Verified live:** full scan above; the URL integration test now runs the ZAP **baseline** live too
+(Docker up): passed (~78 s). Note: the default `pytest` run includes integration tests whose tools
+are available, so it takes ~100 s while Docker is running.
+**Not covered:** ZAP's spider didn't reach /tools/ping?host= or POST routes, so no SQLi/command
+injection from ZAP on the demo. Seeding ZAP with the route map/OpenAPI is a possible follow-up.
+**Checks:** ruff ✅ · mypy ✅ · pytest ✅ (987 passed, 7 skipped).
+**Still needs the human:** Nuclei templates (`nuclei -update-templates`) for FX-066 and the live Nuclei
+check; sqlmap download (FX-061); FX-053/052; FX-038.

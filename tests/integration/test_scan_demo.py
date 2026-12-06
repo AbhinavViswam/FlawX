@@ -75,6 +75,9 @@ def test_scan_demo_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         "web-passive": "skipped",  # no --url given
         "zap-baseline": "skipped",  # no --url given
         "nuclei": "skipped",  # no --url given
+        "access-control": "skipped",  # deep profile + --url only
+        "trivy-image": "skipped",  # no --image given
+        "zap-active": "skipped",  # deep profile + --url only
     }
     expected = json.loads((DEMO / "expected-findings.json").read_text(encoding="utf-8"))
     missing = [

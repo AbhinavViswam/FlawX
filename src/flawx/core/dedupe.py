@@ -31,7 +31,7 @@ _CONFIDENCE_RANK = {Confidence.LOW: 0, Confidence.MEDIUM: 1, Confidence.HIGH: 2}
 
 GroupKey = tuple[Hashable, ...]
 # Catch-all rules for a tool's unmapped results (Nuclei templates, ZAP alerts): FX-WEB-025/026.
-UMBRELLA_RULES = frozenset({"FX-WEB-025", "FX-WEB-026"})
+UMBRELLA_RULES = frozenset({"FX-WEB-025", "FX-WEB-026", "FX-ACT-001"})  # +ZAP active (FX-060)
 
 
 def location_key(location: Location) -> GroupKey:

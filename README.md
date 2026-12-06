@@ -26,6 +26,9 @@ First supported stack: **JavaScript/TypeScript** (Node, Express, Next.js, React)
 ```bash
 flawx doctor                                  # check that opengrep, gitleaks and trivy are found
 flawx routes ./my-app -u                      # Express/Next.js routes with no auth check found
+flawx watch ./my-app                          # re-scan (quick) on every save; shows new/fixed findings
+flawx fix ./my-app                            # safe fixes as .flawx/flawx-fix.patch (never edits; `git apply` it)
+flawx scan . --image myapp:latest             # also scan a local container image (never pulled)
 flawx scan ./my-app                           # standard profile, HTML + JSON reports in ./my-app/.flawx/
 flawx scan ./my-app -p quick -f sarif         # quick profile, SARIF for GitHub code scanning
 flawx scan ./my-app --fail-on critical        # CI: only fail on critical findings
@@ -56,6 +59,21 @@ CVE-2020-8203             reason="lodash.template is never called"  expires=2027
 - **README badge:** `flawx scan . -f badge` writes `flawx-badge.svg` (made locally, no badge service).
 - **pre-commit:** add the `flawx-quick` hook (see `.pre-commit-hooks.yaml`) to block commits with
   new high/critical findings from the quick profile (secrets + quick rules).
+
+### Access-control tests (deep profile, your own app only)
+`flawx scan . --url http://localhost:3000 -p deep` adds the gated `access-control` unit (local
+targets, or owned domains confirmed with `--i-own-this`). Give it two users in `flawx.yml`:
+```yaml
+url:
+  auth:   { headers: { Authorization: "Bearer ${FLAWX_TOKEN_A}" } }   # user A
+  auth_b: { headers: { Authorization: "Bearer ${FLAWX_TOKEN_B}" } }   # another normal user
+  har: session-a.har        # optional: browser recording of user A (DevTools > Network > Save as HAR)
+  openapi: openapi.yaml     # optional: GET operations from your API spec are replayed too
+```
+It tests forged/expired JWTs, whether user B (or nobody) can read user A's objects (GET replay
+only) and whether the login has a rate limit (15 wrong-password attempts at most).
+**A HAR file contains live cookies and tokens:** keep it out of git (add `*.har` to `.gitignore`)
+and use short-lived test accounts.
 
 ## Dashboard (works now)
 ```bash

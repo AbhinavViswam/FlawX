@@ -6,8 +6,9 @@ typos are caught instead of being silently ignored.
 
 Load order: YAML file -> `${VAR}` expansion in string values -> dotted-key CLI overrides ->
 validation.
-Relative paths (`output_dir`, `baseline`, `code.paths`) are relative to the scanned project root;
-consumers resolve them.
+Relative paths (`output_dir`, `baseline`, `code.paths`, `url.har`,
+`url.openapi`) are relative to the scanned
+project root; consumers resolve them.
 """
 
 from __future__ import annotations
@@ -81,6 +82,16 @@ class UrlConfig(_Section):
     active: bool = False
     owned_domains: list[str] = Field(default_factory=list)
     auth: AuthConfig = Field(default_factory=AuthConfig)
+    # FX-062 (ADR-018): a second, lower-privileged user for IDOR/BOLA tests, and a HAR recording
+    # of user A's (`auth`) browsing that lists the requests to replay.
+    auth_b: AuthConfig = Field(default_factory=AuthConfig)
+    har: Path | None = None
+    openapi: Path | None = None  # FX-079 (ADR-019): OpenAPI/Swagger spec, GET operations replayed
+
+
+class ImageConfig(_Section):
+    # FX-076 (ADR-022): local container images scanned with `trivy image` (never pulled).
+    targets: list[str] = Field(default_factory=list)
 
 
 class ReportConfig(_Section):
@@ -98,6 +109,7 @@ class Config(_Section):
     profile: Profile = Profile.STANDARD
     code: CodeConfig = Field(default_factory=CodeConfig)
     url: UrlConfig = Field(default_factory=UrlConfig)
+    image: ImageConfig = Field(default_factory=ImageConfig)
     report: ReportConfig = Field(default_factory=ReportConfig)
     fail_on: Severity = Severity.HIGH
     baseline: Path = Path(".flawx/baseline.json")

@@ -104,7 +104,8 @@ Severity is the default and may be adjusted by context.
 | FX-CT-004 | `ADD` from remote URL | low | S | planned |
 | FX-CT-005 | docker-compose: `privileged`, host network, docker socket mount | high | S | planned |
 | FX-CT-006 | docker-compose: DB ports published to `0.0.0.0` | medium | S | planned |
-| FX-CT-007 | Vulnerable OS packages in built image (`--image`) | per CVE | D | planned |
+| FX-CT-007 | Vulnerable OS packages in built image (`--image`) | per CVE | Q (when `--image` is given) | done |
+| FX-CT-008 | Base image OS is end of life (no more security fixes) | medium | Q (when `--image` is given) | done |
 
 ## E. Web: passive (safe on any URL)
 | ID | Check | Engine | Sev | Prof | Status |
@@ -139,21 +140,21 @@ Severity is the default and may be adjusted by context.
 ## F. Web: active (gated: local/confirmed only)
 | ID | Check | Engine | Sev | Prof | Status |
 |---|---|---|---|---|---|
-| FX-ACT-001 | ZAP active scan: XSS, SQLi, command injection, path traversal, SSRF, XXE... | ZAP | per alert | D | planned |
+| FX-ACT-001 | ZAP active scan: XSS, SQLi, command injection, path traversal, SSRF, XXE... | ZAP | per alert | D | done |
 | FX-ACT-002 | Intrusive Nuclei templates (fuzzing, CVE exploitation checks) | Nuclei | per template | D | planned |
 | FX-ACT-003 | Deep SQLi on chosen endpoints/params | sqlmap | critical | D | planned |
 | FX-ACT-004 | Open redirect parameter probing | native | medium | D | planned |
-| FX-ACT-005 | Authenticated scanning (headers/cookies from config) for all of the above | all | n/a | D | planned |
+| FX-ACT-005 | Authenticated scanning (headers/cookies from config) for all of the above | all | n/a | D | partial (ZAP active: one header via ZAP_AUTH_HEADER; access-control unit: full url.auth; sqlmap/intrusive Nuclei not built yet) |
 
 ## G. Access control (gated: local/confirmed only)
 | ID | Check | Engine | Sev | Prof | Status |
 |---|---|---|---|---|---|
-| FX-AC-001 | **IDOR/BOLA**: replay user A's requests with user B's session; flag if A's data is returned | native | critical | D | planned |
-| FX-AC-002 | Broken authentication: replay authenticated requests with no session | native | critical | D | planned |
-| FX-AC-003 | Vertical privilege escalation: admin routes reachable by a normal user | native | critical | D | planned |
-| FX-AC-004 | JWT tampering: `alg:none`, signature stripped, expired token accepted, weak HS256 secret | native | critical | D | planned |
-| FX-AC-005 | No rate limiting on login/OTP/password-reset (low volume, capped requests) | native | medium | D | planned |
-| FX-AC-006 | Unauthenticated route inventory (from code route map, verified at runtime) | native | medium | S | partial (code map: `flawx routes`; runtime: FX-078) |
+| FX-AC-001 | **IDOR/BOLA**: replay user A's requests with user B's session; flag if A's data is returned | native | critical | D | done |
+| FX-AC-002 | Broken authentication: replay authenticated requests with no session | native | critical | D | done |
+| FX-AC-003 | Vertical privilege escalation: admin routes reachable by a normal user | native | critical | D | done |
+| FX-AC-004 | JWT tampering: `alg:none`, signature stripped, expired token accepted, weak HS256 secret | native | critical | D | done |
+| FX-AC-005 | No rate limiting on login/OTP/password-reset (low volume, capped requests) | native | medium | D | done |
+| FX-AC-006 | Unauthenticated route inventory (from code route map, verified at runtime) | native | medium | S | done (code map `flawx routes` + runtime check in web-passive, local targets) |
 
 ## Not covered (stated in every report)
 Business-logic flaws, complex multi-step auth flows, race conditions, and anything that needs

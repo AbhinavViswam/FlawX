@@ -53,6 +53,7 @@
     <dt>Found by</dt><dd>{{ f.sources|join(", ") }}</dd>
     <dt>Confidence</dt><dd>{{ f.confidence.value }} · risk {{ risk }}</dd>
     {% if f.extra.get("reachability") == "not-imported" %}<dt>Reachability</dt><dd>package is never imported by this project's code (confidence lowered one step)</dd>{% elif f.extra.get("reachability") == "imported" %}<dt>Reachability</dt><dd>package is imported by this project's code</dd>{% endif %}
+    {% if f.extra.get("handler") %}<dt>Handled in code</dt><dd>{{ f.extra.get("route", "") }} at {{ f.extra["handler"] }}{% if f.extra.get("confirmed_by") %} (confirmed by code finding {{ f.extra["confirmed_by"] | join(", ") }}){% endif %}</dd>{% endif %}{% if f.extra.get("confirmed_at") %}<dt>Confirmed at runtime</dt><dd>{{ f.extra["confirmed_at"] | join(", ") }}</dd>{% endif %}
     <dt>Category</dt><dd>{{ f.category.value }}</dd>
     <dt>Status</dt><dd>{{ f.status.value }}</dd>
     {% if f.cwe %}<dt>CWE</dt><dd>{% for c in f.cwe %}<a href="https://cwe.mitre.org/data/definitions/{{ c }}.html" rel="noopener noreferrer">CWE-{{ c }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd>{% endif %}

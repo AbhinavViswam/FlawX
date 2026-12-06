@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import time
 import webbrowser
 from pathlib import Path
 from typing import Annotated, get_args
@@ -20,6 +21,7 @@ from flawx import __version__
 from flawx.config import ConfigError, ReportFormat, load_config
 from flawx.core.baseline import write_baseline
 from flawx.core.pipeline import (
+    REPORT_FILES,
     ScanOutcome,
     baseline_path,
     failing_findings,
@@ -73,6 +75,10 @@ def scan(
     ] = Path("."),
     url: Annotated[
         list[str] | None, typer.Option("--url", help="Running web app URL to scan (repeatable).")
+    ] = None,
+    image: Annotated[
+        list[str] | None,
+        typer.Option("--image", help="Local container image to scan, e.g. myapp:1.2 (repeatable)."),
     ] = None,
     profile: Annotated[
         Profile | None, typer.Option("--profile", "-p", help="quick, standard or deep.")
@@ -139,6 +145,11 @@ def scan(
         targets = [*config.url.targets, *(u for u in url if u not in config.url.targets)]
         config = config.model_copy(
             update={"url": config.url.model_copy(update={"targets": targets})}
+        )
+    if image:
+        images = [*config.image.targets, *(i for i in image if i not in config.image.targets)]
+        config = config.model_copy(
+            update={"image": config.image.model_copy(update={"targets": images})}
         )
 
     store = None
@@ -307,6 +318,140 @@ def serve(application: object, port: int) -> None:
     import uvicorn
 
     uvicorn.run(application, host="127.0.0.1", port=port, log_level="warning", access_log=False)  # type: ignore[arg-type]
+
+
+@app.command()
+def watch(
+    path: Annotated[Path, typer.Argument(help="Project folder to watch.")] = Path("."),
+    profile: Annotated[
+        Profile, typer.Option("--profile", "-p", help="Scan profile for each run.")
+    ] = Profile.QUICK,
+    config_file: Annotated[
+        Path | None, typer.Option("--config", "-c", help="flawx.yml to use.")
+    ] = None,
+    interval: Annotated[
+        float, typer.Option("--interval", min=0.5, help="Seconds between file checks.")
+    ] = 2.0,
+) -> None:
+    """Re-scan the code whenever files change (Ctrl+C to stop). Nothing is saved (ADR-020)."""
+    from flawx.core.watch import Delta
+    from flawx.core.watch import watch as watch_loop
+    from flawx.models import Scan
+
+    root = path.resolve()
+    if not root.is_dir():
+        err_console.print(f"[red]Not a directory: {path}[/red]")
+        raise typer.Exit(code=EXIT_ERROR)
+    try:
+        config = load_config(root, config_file, {"profile": profile.value})
+    except ConfigError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=EXIT_ERROR) from exc
+    # Code only: hitting URL targets on every save would be noisy and slow.
+    config = config.model_copy(update={"url": config.url.model_copy(update={"targets": []})})
+
+    def scan_once() -> Scan:
+        return run_scan(root, config).scan
+
+    def report(changes: list[str], scan: Scan, delta: Delta) -> None:
+        stamp = time.strftime("%H:%M:%S")
+        if changes:
+            shown = ", ".join(changes[:3]) + (f" (+{len(changes) - 3})" if len(changes) > 3 else "")
+            console.print(f"\n[dim]{stamp}[/dim] changed: {shown}")
+        console.print(
+            f"[dim]{stamp}[/dim] [bold]Grade {scan.grade.value}[/bold]: "
+            f"{len(delta.appeared)} new, {len(delta.resolved)} resolved"
+        )
+        for f in delta.appeared[:TOP_FINDINGS]:
+            style = _SEVERITY_STYLE[f.severity]
+            console.print(
+                f"  [{style}]+ {f.severity.value}[/{style}] {f.rule_id} "
+                f"{_shorten(f.title, 60)} ({format_location(f.location)})"
+            )
+        for f in delta.resolved[:TOP_FINDINGS]:
+            console.print(f"  [green]- fixed[/green] {f.rule_id} ({format_location(f.location)})")
+
+    console.print(
+        f"Watching [bold]{root}[/bold] ({config.profile.value} profile, every {interval:g}s). "
+        "Ctrl+C to stop."
+    )
+    try:
+        watch_loop(root, config.code.exclude, scan_once, report, interval=interval)
+    except KeyboardInterrupt:
+        console.print("Stopped.")
+
+
+@app.command()
+def fix(
+    path: Annotated[Path, typer.Argument(help="Project folder.")] = Path("."),
+    config_file: Annotated[
+        Path | None, typer.Option("--config", "-c", help="flawx.yml to use.")
+    ] = None,
+    report: Annotated[
+        Path | None,
+        typer.Option(
+            "--from",
+            help="JSON report with dependency findings (default: <output_dir>/flawx-results.json).",
+        ),
+    ] = None,
+    patch_file: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Patch file (default: <output_dir>/flawx-fix.patch)."),
+    ] = None,
+) -> None:
+    """Write safe, mechanical fixes as a patch file. Never edits your code (ADR-021)."""
+    from flawx.core.fix import plan_fixes
+    from flawx.report.json_out import load_json
+
+    root = path.resolve()
+    if not root.is_dir():
+        err_console.print(f"[red]Not a directory: {path}[/red]")
+        raise typer.Exit(code=EXIT_ERROR)
+    try:
+        config = load_config(root, config_file, {})
+    except ConfigError as exc:
+        err_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=EXIT_ERROR) from exc
+    output_dir = config.report.output_dir
+    if not output_dir.is_absolute():
+        output_dir = root / output_dir
+    report_path = report or output_dir / REPORT_FILES["json"]
+    findings = []
+    if report_path.is_file():
+        try:
+            findings = load_json(report_path).findings
+        except ValueError as exc:
+            err_console.print(f"[red]Cannot read {report_path}: {exc}[/red]")
+            raise typer.Exit(code=EXIT_ERROR) from exc
+    elif report is not None:
+        err_console.print(f"[red]No such report: {report}[/red]")
+        raise typer.Exit(code=EXIT_ERROR)
+    else:
+        console.print(
+            "[dim]No JSON report found, so no dependency bumps "
+            "(run `flawx scan -f json` first).[/dim]"
+        )
+
+    plan = plan_fixes(root, findings, config.code.exclude)
+    patch = plan.patch()
+    if not patch:
+        console.print("Nothing to fix mechanically.")
+        return
+    target = patch_file or output_dir / "flawx-fix.patch"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(patch, encoding="utf-8", newline="")
+    table = Table(title=f"Proposed fixes ({len(plan.changes)})")
+    for column in ("Fix", "File", "Change"):
+        table.add_column(column, overflow="fold")
+    for change in plan.changes:
+        table.add_row(change.fixer, change.path, change.summary)
+    console.print(table)
+    for note in plan.notes:
+        console.print(f"[yellow]{note}[/yellow]")
+    console.print(
+        f"Patch written to {target}. Nothing was changed. Review it, then apply with "
+        f"`git apply {target}`."
+    )
 
 
 @app.command()

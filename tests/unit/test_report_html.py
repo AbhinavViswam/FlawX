@@ -227,3 +227,16 @@ def test_report_html_shows_reachability() -> None:
     assert "never imported by this project" in html
     assert "is imported by this project" in html
     assert "Reachability" not in render_html(make_scan())
+
+
+def test_report_html_shows_code_runtime_correlation() -> None:
+    linked = finding(
+        "FX-WEB-026",
+        Severity.HIGH,
+        FILE,
+        extra={"handler": "src/a.js:4", "route": "GET /a/:id", "confirmed_by": ["FX-JS-001"]},
+    )
+    code = finding("FX-JS-001", Severity.HIGH, FILE, extra={"confirmed_at": ["http://x/a/1"]})
+    html = render_html(make_scan([linked, code]))
+    assert "GET /a/:id at src/a.js:4" in html and "confirmed by code finding FX-JS-001" in html
+    assert "Confirmed at runtime" in html and "http://x/a/1" in html

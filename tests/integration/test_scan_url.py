@@ -111,3 +111,44 @@ def test_scan_url_demo_end_to_end(
     fakes = ("AKIAFLAWXDEMOK3Y7Q2Z", "flawx-demo-fake-password", "flawx-demo-fake-jwt-secret")
     for secret in fakes:
         assert secret not in raw  # the exposed .env body is never echoed into the report
+
+
+def test_scan_url_unauthenticated_routes_on_demo(demo_url: str) -> None:
+    from flawx.checks.web import base as web_base
+    from flawx.config import Config
+
+    result = web_base.run(
+        demo_url,
+        Config(),
+        checks=web_base.module_checks("flawx.checks.web.routes"),
+        code_roots=(DEMO,),
+    )
+    open_routes = {urlsplit(f.location.url or "").path for f in result.findings}
+    # /users/:id (IDOR) and /users are open; /me needs a token; /login is public by design;
+    # /tools/ping answers 200 too (it runs `ping` with an empty host and returns the error text).
+    assert {"/users/1", "/users"} <= open_routes
+    assert "/me" not in open_routes and "/login" not in open_routes
+    assert all(f.rule_id == "FX-AC-006" for f in result.findings)
+
+
+def test_scan_url_access_control_on_demo(demo_url: str) -> None:
+    from urllib.request import Request
+
+    from flawx.access import control
+    from flawx.config import Config
+    from flawx.core.safety import check_target
+
+    login = Request(  # noqa: S310 - fixed loopback http URL
+        demo_url + "/login", data=b'{"name":"alice"}', headers={"Content-Type": "application/json"}
+    )
+    with urlopen(login, timeout=5) as response:  # noqa: S310 - fixed loopback http URL
+        token = json.loads(response.read())["token"]
+    config = Config.model_validate(
+        {"url": {"auth": {"headers": {"Authorization": f"Bearer {token}"}}}}
+    )
+    safety = check_target(demo_url, [], confirmed=False)
+    result = control.run(demo_url, config, safety=safety, code_roots=(DEMO,))
+    by_rule = {f.rule_id: f for f in result.findings}
+    assert "alg:none" in (by_rule["FX-AC-004"].evidence or "")  # jwt.decode() without verify()
+    assert by_rule["FX-AC-005"].location.url == demo_url + "/login"
+    assert token not in json.dumps([f.model_dump(mode="json") for f in result.findings])

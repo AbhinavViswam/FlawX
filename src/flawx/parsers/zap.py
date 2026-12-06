@@ -112,8 +112,14 @@ def _cwe(alert: Mapping[str, Any]) -> list[int]:
 
 
 def parse(
-    output: str, *, scanned_url: str | None = None, original_url: str | None = None
+    output: str,
+    *,
+    scanned_url: str | None = None,
+    original_url: str | None = None,
+    umbrella: str = RULE_ID,
 ) -> ZapParseResult:
+    """`umbrella`: rule for alerts FlawX has no own check for (FX-WEB-026 baseline,
+    FX-ACT-001 active scan, FX-060)."""
     result = ZapParseResult()
     try:
         data = json.loads(output)
@@ -130,7 +136,7 @@ def parse(
             continue
         for index, alert in enumerate(site.get("alerts") or []):
             try:
-                found = _alert_findings(alert, scanned_url, original_url)
+                found = _alert_findings(alert, scanned_url, original_url, umbrella)
             except (KeyError, TypeError, ValueError) as exc:
                 logger.warning("skipping zap alert %d: %s", index, exc)
                 result.errors.append(f"skipped zap alert {index}: {exc}")
@@ -156,6 +162,7 @@ ZAP_TO_FLAWX: dict[str, str] = {
     "10098": "FX-WEB-008",  # cross-domain misconfiguration (CORS)
     "10036": "FX-WEB-012",  # Server header version leak
     "10037": "FX-WEB-012",  # X-Powered-By leak
+    "40034": "FX-WEB-009",  # .env information leak (active scan, FX-060)
 }
 # The CWEs FlawX's native checks use for those rules; mapped ZAP findings get them too, so the
 # CWE-overlap rule in dedupe always holds (e.g. ZAP tags version leaks CWE-497, FlawX CWE-200).
@@ -166,13 +173,17 @@ NATIVE_CWE: dict[str, tuple[int, ...]] = {
     "FX-WEB-004": (693,),
     "FX-WEB-005": (614, 1004, 1275),
     "FX-WEB-008": (942,),
+    "FX-WEB-009": (538, 552),
     "FX-WEB-012": (200,),
 }
 _PARAM_MATTERS = {"FX-WEB-005", RULE_ID}  # cookie name / unmapped alerts keep ZAP's parameter
 
 
 def _alert_findings(
-    alert: Mapping[str, Any], scanned_url: str | None, original_url: str | None
+    alert: Mapping[str, Any],
+    scanned_url: str | None,
+    original_url: str | None,
+    umbrella: str = RULE_ID,
 ) -> list[Finding]:
     """One finding per alert (per parameter for cookies/unmapped alerts), not one per URL."""
     if not isinstance(alert, Mapping):
@@ -181,7 +192,7 @@ def _alert_findings(
     if confidence is None:
         return []  # "0" = ZAP marked it as a false positive
     plugin = str(alert["pluginid"])
-    rule_id = ZAP_TO_FLAWX.get(plugin, RULE_ID)
+    rule_id = ZAP_TO_FLAWX.get(plugin, umbrella)
     name = str(alert.get("name") or alert.get("alert") or f"ZAP alert {plugin}")
     cwe = sorted({*_cwe(alert), *NATIVE_CWE.get(rule_id, ())})
     category = next((_CATEGORY_BY_CWE[c] for c in cwe if c in _CATEGORY_BY_CWE), Category.CONFIG)
@@ -200,7 +211,7 @@ def _alert_findings(
         if not url:
             continue
         param = str(instance.get("param") or "") or None
-        if rule_id not in _PARAM_MATTERS:
+        if rule_id not in _PARAM_MATTERS and rule_id != umbrella:
             param = None
         method = str(instance.get("method") or "GET").upper()
         evidence = str(instance.get("evidence") or "")

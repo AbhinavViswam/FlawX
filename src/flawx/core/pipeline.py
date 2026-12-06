@@ -23,6 +23,7 @@ from flawx.core.baseline import (
     load_ignore,
     units_that_ran,
 )
+from flawx.core.correlate import correlate
 from flawx.core.dedupe import dedupe
 from flawx.core.orchestrator import ProgressListener, Unit, path_targets, scan_units
 from flawx.core.reachability import apply_reachability
@@ -98,9 +99,9 @@ def run_scan(
         progress=progress,
     )
     findings = dedupe(result.findings)
-    findings = apply_reachability(
-        findings, path_targets(root, config), config.code.exclude
-    )  # FX-073
+    targets = path_targets(root, config)
+    findings = apply_reachability(findings, targets, config.code.exclude)  # FX-073
+    findings = correlate(findings, targets, config.code.exclude)  # FX-065
     baseline = load_baseline(baseline_path(root, config))
     if baseline is not None:
         findings = apply_baseline(findings, baseline, units_that_ran(result.coverage))
@@ -114,7 +115,7 @@ def run_scan(
         started_at=started,
         finished_at=datetime.now(UTC),
         profile=profile or config.profile,
-        targets=[str(root), *config.url.targets],
+        targets=[str(root), *config.url.targets, *config.image.targets],
         findings=findings,
         coverage=result.coverage,
         grade=grade(findings),

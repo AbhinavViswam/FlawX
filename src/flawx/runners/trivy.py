@@ -155,3 +155,78 @@ def run(
         errors=parsed.errors,
         duration_s=duration,
     )
+
+
+IMAGE_UNIT_ID = "trivy-image"
+# Local images only (Docker/Podman/containerd daemons): FlawX never pulls from a registry behind
+# the user's back. Pull the image yourself first (FX-076).
+IMAGE_SOURCES = "docker,podman,containerd"
+
+
+def build_image_args(image: str) -> list[str]:
+    return [
+        "image",
+        "--image-src",
+        IMAGE_SOURCES,
+        "--scanners",
+        "vuln",
+        "--format",
+        "json",
+        "--quiet",
+        "--exit-code",
+        "0",
+        "--disable-telemetry",
+        "--skip-version-check",
+        image,
+    ]
+
+
+def run_image(
+    image: str, *, timeout: float = DEFAULT_TIMEOUT_S, resolver: ToolResolver | None = None
+) -> UnitResult:
+    """Scan a local container image with `trivy image` (FX-CT-007/008). Never raises."""
+    started = time.monotonic()
+    if not image.strip() or image.startswith("-"):
+        return UnitResult(status=CoverageStatus.FAILED, errors=[f"invalid image name: {image!r}"])
+    resolved = (resolver or ToolResolver()).resolve(SPEC)
+    if resolved.mode is not ToolMode.BINARY or resolved.executable is None:
+        note = (
+            "trivy image via Docker isn't supported yet (needs the Docker socket); "
+            "put the trivy binary on PATH"
+            if resolved.mode is ToolMode.DOCKER
+            else f"trivy {resolved.note}"
+        )
+        return UnitResult(status=CoverageStatus.SKIPPED, coverage_note=note)
+    proc = run_command([resolved.executable, *build_image_args(image)], timeout=timeout)
+    duration = time.monotonic() - started
+    if proc.error is not None or proc.timed_out:
+        reason = proc.error or f"timed out after {timeout:.0f}s"
+        return UnitResult(
+            status=CoverageStatus.FAILED, errors=[f"trivy image: {reason}"], duration_s=duration
+        )
+    if proc.returncode != 0:
+        stderr = proc.stderr.strip()
+        if "unable to find the specified image" in stderr.lower():
+            return UnitResult(
+                status=CoverageStatus.FAILED,
+                errors=[f"image {image} is not available locally; `docker pull {image}` first"],
+                duration_s=duration,
+            )
+        last = stderr.splitlines()[-1:] or ["no error output"]
+        return UnitResult(
+            status=CoverageStatus.FAILED,
+            errors=[f"trivy image exited with code {proc.returncode}: {last[0][:300]}"],
+            duration_s=duration,
+        )
+    parsed = parse(proc.stdout)
+    version = parsed.trivy_version or "unknown version"
+    note = f"trivy {version} image {image}: {len(parsed.findings)} findings"
+    if parsed.db_updated_at:
+        note += f" (vulnerability DB from {parsed.db_updated_at[:10]})"
+    return UnitResult(
+        findings=parsed.findings,
+        status=CoverageStatus.RAN,
+        coverage_note=note,
+        errors=parsed.errors,
+        duration_s=duration,
+    )

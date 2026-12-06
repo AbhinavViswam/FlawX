@@ -87,23 +87,25 @@ shared files can be done in parallel by different agents.
 ## M5: Deep & access control (v0.5)
 | ID | Task | Deps | Status |
 |---|---|---|---|
-| FX-060 | ZAP active scan + authenticated scanning (FX-ACT-001, 005) | FX-047, FX-005 | todo |
+| FX-060 | ZAP active scan + authenticated scanning (FX-ACT-001, 005) | FX-047, FX-005 | done (Claude (Opus 5.5) 2026-12-05) |
+| FX-080 | Seed the ZAP spider (baseline + active) with routes from the code map / OpenAPI / HAR, so query and POST endpoints get tested | FX-060, FX-064 | todo |
 | FX-061 | sqlmap adapter, `--deep` only (FX-ACT-003) | FX-005 | todo |
-| FX-062 | IDOR/BOLA two-session tester from OpenAPI or HAR (FX-AC-001..003) | FX-005 | todo |
-| FX-063 | JWT tampering + login rate-limit check (FX-AC-004, 005) | FX-005 | todo |
+| FX-062 | IDOR/BOLA two-session tester from OpenAPI or HAR (FX-AC-001..003) | FX-005 | done (Claude (Opus 5.5) 2026-12-05; HAR + route map, OpenAPI → FX-079) |
+| FX-079 | OpenAPI spec as a request source for the IDOR replay (GET operations, example/default parameter values) | FX-062 | done (Claude (Opus 5.5) 2026-12-05) |
+| FX-063 | JWT tampering + login rate-limit check (FX-AC-004, 005) | FX-005 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-064 | Route map for Express/Next.js + unauthenticated route inventory (FX-AC-006, FX-NX-002) | FX-014 | done (Claude (Opus 5.5) 2026-12-05; static map + `flawx routes`, runtime part → FX-078) |
-| FX-078 | FX-AC-006 runtime part: request each unauthenticated route from the map (GET/HEAD only, local targets) during `--url` scans and seed the URL checks with them | FX-064, FX-039 | todo |
-| FX-065 | Code↔runtime correlation (link URL findings to route handlers) | FX-064 | todo |
+| FX-078 | FX-AC-006 runtime part: request each unauthenticated route from the map (GET/HEAD only, local targets) during `--url` scans and seed the URL checks with them | FX-064, FX-039 | done (Claude (Opus 5.5) 2026-12-05; seeding other checks → FX-065) |
+| FX-065 | Code↔runtime correlation (link URL findings to route handlers) | FX-064 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-066 | Nuclei intrusive templates + open redirect probing (FX-ACT-002, 004) | FX-046, FX-005 | todo |
 
 ## M6: Extras
 | ID | Task | Deps | Status |
 |---|---|---|---|
-| FX-070 | AI explain/fix (Ollama / BYO key), off by default, redacted input only | FX-020 | todo |
-| FX-071 | `flawx fix --dry-run` safe patches (helmet, cookie flags, dep bumps) | FX-020 | todo |
+| FX-070 | AI explain/fix (Ollama / BYO key), off by default, redacted input only | FX-020 | todo (deferred by the human 2026-12-05: "later, not needed now"; needs the `anthropic` SDK + provider decision) |
+| FX-071 | `flawx fix --dry-run` safe patches (helmet, cookie flags, dep bumps) | FX-020 | done (Claude (Opus 5.5) 2026-12-05; `flawx fix` is always a dry run, ADR-021) |
 | FX-072 | SVG grade badge | FX-015 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-073 | Basic dependency reachability (is the package imported?) | FX-011 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-074 | osv-scanner adapter + malicious packages + typosquat + deprecated (FX-DEP-002, 003, 006, 007, 009) | FX-004 | todo |
-| FX-075 | `flawx watch` | FX-020 | todo |
-| FX-076 | Container image scan `--image` (FX-CT-007) | FX-011 | todo |
+| FX-075 | `flawx watch` | FX-020 | done (Claude (Opus 5.5) 2026-12-05) |
+| FX-076 | Container image scan `--image` (FX-CT-007) | FX-011 | done (Claude (Opus 5.5) 2026-12-05) |
 | FX-077 | Show `extra.reachability` ("not imported") in the HTML report and dashboard finding page | FX-073 | done (Claude (Opus 5.5) 2026-12-05) |

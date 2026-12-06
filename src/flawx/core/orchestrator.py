@@ -50,6 +50,7 @@ _POLL_S = 0.05
 class TargetKind(StrEnum):
     PATH = "path"
     URL = "url"
+    IMAGE = "image"  # local container image (FX-076)
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ class UnitContext:
     path: Path | None  # set for PATH units
     timeout_s: float
     safety: SafetyDecision | None = None  # set for gated units (carries request limits)
+    code_roots: tuple[Path, ...] = ()  # the scan's PATH targets, also given to URL units (FX-078)
 
 
 UnitFn = Callable[[UnitContext], UnitResult]
@@ -121,6 +123,7 @@ def plan(
     *,
     paths: Sequence[Path] = (),
     urls: Sequence[str] = (),
+    images: Sequence[str] = (),
     profile: Profile | None = None,
     confirmed: bool = False,
     resolve: ResolveFn = system_resolve,
@@ -131,11 +134,12 @@ def plan(
     safety_cache: dict[str, SafetyDecision] = {}
 
     for unit in units:
-        targets: list[tuple[str, Path | None]] = (
-            [(str(p), p) for p in paths]
-            if unit.target_kind is TargetKind.PATH
-            else [(u, None) for u in urls]
-        )
+        if unit.target_kind is TargetKind.PATH:
+            targets: list[tuple[str, Path | None]] = [(str(p), p) for p in paths]
+        elif unit.target_kind is TargetKind.IMAGE:
+            targets = [(i, None) for i in images]
+        else:
+            targets = [(u, None) for u in urls]
         several = len(targets) > 1
 
         def skip(label: str, note: str) -> None:
@@ -174,6 +178,7 @@ def plan(
                 path=path,
                 timeout_s=unit.timeout_s,
                 safety=decision,
+                code_roots=tuple(paths),
             )
             result.jobs.append(Job(unit=unit, context=context, label=label))
     return result
@@ -274,6 +279,7 @@ def run(
 
 def default_units() -> list[Unit]:
     """Every unit FlawX ships. Adapter/check tasks register theirs here."""
+    from flawx.access import control as access_control
     from flawx.checks.code import project_hygiene
     from flawx.checks.web import base as web_base
     from flawx.runners import gitleaks, nuclei, opengrep, trivy, zap
@@ -322,13 +328,29 @@ def default_units() -> list[Unit]:
         )
 
     def run_web_passive(ctx: UnitContext) -> UnitResult:
-        return web_base.run(ctx.target, ctx.config, profile=ctx.profile)
+        return web_base.run(ctx.target, ctx.config, profile=ctx.profile, code_roots=ctx.code_roots)
 
     def run_zap_baseline(ctx: UnitContext) -> UnitResult:
         return zap.run(ctx.target, timeout=ctx.timeout_s)
 
     def run_nuclei(ctx: UnitContext) -> UnitResult:
         return nuclei.run(ctx.target, timeout=ctx.timeout_s)
+
+    def run_zap_active(ctx: UnitContext) -> UnitResult:
+        return zap.run_active(
+            ctx.target,
+            headers=ctx.config.url.auth.headers,
+            cookies=ctx.config.url.auth.cookies,
+            timeout=ctx.timeout_s,
+        )
+
+    def run_trivy_image(ctx: UnitContext) -> UnitResult:
+        return trivy.run_image(ctx.target, timeout=ctx.timeout_s)
+
+    def run_access_control(ctx: UnitContext) -> UnitResult:
+        return access_control.run(
+            ctx.target, ctx.config, safety=ctx.safety, code_roots=ctx.code_roots
+        )
 
     return [
         Unit(
@@ -354,6 +376,13 @@ def default_units() -> list[Unit]:
             timeout_s=trivy.DEFAULT_TIMEOUT_S,
         ),
         Unit(
+            id=trivy.IMAGE_UNIT_ID,
+            run=run_trivy_image,
+            target_kind=TargetKind.IMAGE,
+            scanner="trivy",
+            timeout_s=trivy.DEFAULT_TIMEOUT_S,
+        ),
+        Unit(
             id=project_hygiene.UNIT_ID,
             run=run_hygiene,
             target_kind=TargetKind.PATH,
@@ -373,11 +402,27 @@ def default_units() -> list[Unit]:
             timeout_s=zap.DEFAULT_TIMEOUT_S,
         ),
         Unit(
+            id=zap.ACTIVE_UNIT_ID,
+            run=run_zap_active,
+            target_kind=TargetKind.URL,
+            profiles=frozenset({Profile.DEEP}),
+            gated=True,  # active attacks: local or owned + confirmed targets only (ADR-006)
+            timeout_s=zap.ACTIVE_TIMEOUT_S,
+        ),
+        Unit(
             id=nuclei.UNIT_ID,
             run=run_nuclei,
             target_kind=TargetKind.URL,
             profiles=frozenset({Profile.STANDARD, Profile.DEEP}),
             timeout_s=nuclei.DEFAULT_TIMEOUT_S,
+        ),
+        Unit(
+            id=access_control.UNIT_ID,
+            run=run_access_control,
+            target_kind=TargetKind.URL,
+            profiles=frozenset({Profile.DEEP}),
+            gated=True,  # active tests: local or owned + confirmed targets only (ADR-006)
+            timeout_s=access_control.DEFAULT_TIMEOUT_S,
         ),
         Unit(
             id=opengrep.UNIT_ID,
@@ -406,6 +451,7 @@ def scan_units(
         config,
         paths=path_targets(project_root, config),
         urls=config.url.targets,
+        images=config.image.targets,
         profile=profile,
         confirmed=confirmed,
         resolve=resolve,

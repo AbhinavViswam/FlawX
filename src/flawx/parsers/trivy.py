@@ -32,6 +32,8 @@ logger = logging.getLogger(__name__)
 
 SOURCE = "trivy"
 VULN_RULE = "FX-DEP-001"
+IMAGE_VULN_RULE = "FX-CT-007"  # FX-076: packages inside a container image
+EOSL_RULE = "FX-CT-008"  # FX-076: the image's OS no longer gets security fixes
 LICENSE_RULE = "FX-DEP-008"
 MAX_DESCRIPTION = 1000
 MAX_REFERENCES = 5
@@ -89,13 +91,21 @@ def parse(output: str) -> TrivyParseResult:
         if isinstance(db, Mapping):
             result.db_updated_at = _str(db.get("UpdatedAt"))
 
+    image = (
+        _str(data.get("ArtifactName")) if data.get("ArtifactType") == "container_image" else None
+    )
+    if image is not None:
+        eosl = _eosl_finding(data, image)
+        if eosl is not None:
+            result.findings.append(eosl)
+
     for r_index, entry in enumerate(data.get("Results") or []):
         if not isinstance(entry, Mapping):
             result.errors.append(f"skipped trivy result {r_index}: not an object")
             continue
         target = _str(entry.get("Target")) or ""
         kinds = (
-            ("Vulnerabilities", _vulnerability),
+            ("Vulnerabilities", _image_vulnerability(image) if image else _vulnerability),
             ("Misconfigurations", _misconfiguration),
             ("Licenses", _license),
         )
@@ -184,6 +194,75 @@ def _vulnerability(record: Mapping[str, Any], entry: Mapping[str, Any], target: 
         references=_links(record.get("PrimaryURL"), record.get("References")),
         sources=[SOURCE],
         extra={k: v for k, v in extra.items() if v is not None},
+    )
+
+
+def _image_vulnerability(image: str) -> Any:
+    """`_vulnerability` for `trivy image` results: FX-CT-007 on an image location."""
+
+    def build(record: Mapping[str, Any], entry: Mapping[str, Any], target: str) -> Finding:
+        base = _vulnerability(record, entry, target)
+        location = Location(
+            kind=LocationKind.IMAGE,
+            image=image,
+            path=target or None,
+            package=base.location.package,
+            version=base.location.version,
+            fixed_version=base.location.fixed_version,
+            ecosystem=base.location.ecosystem,
+        )
+        package, fixed = base.location.package, base.location.fixed_version
+        os_pkg = str(entry.get("Class", "")) == "os-pkgs"
+        remediation = (
+            (
+                f"Rebuild the image on an updated base image, or upgrade {package} to {fixed} "
+                "in the Dockerfile (e.g. `apk upgrade` / `apt-get upgrade`)."
+                if os_pkg
+                else f"Upgrade {package} to {fixed} in the application and rebuild the image."
+            )
+            if fixed
+            else f"No fixed version of {package} is available yet. Use a smaller base image "
+            "(distroless/alpine) without it, or accept the risk until a fix is released."
+        )
+        return base.model_copy(
+            update={
+                "rule_id": IMAGE_VULN_RULE,
+                "fingerprint": compute_fingerprint(
+                    IMAGE_VULN_RULE, location, str(base.tool_rule_id)
+                ),
+                "location": location,
+                "remediation": remediation,
+            }
+        )
+
+    return build
+
+
+def _eosl_finding(data: Mapping[str, Any], image: str) -> Finding | None:
+    metadata = data.get("Metadata")
+    os_info = metadata.get("OS") if isinstance(metadata, Mapping) else None
+    if not isinstance(os_info, Mapping) or not os_info.get("EOSL"):
+        return None
+    name = f"{_str(os_info.get('Family')) or 'OS'} {_str(os_info.get('Name')) or ''}".strip()
+    location = Location(kind=LocationKind.IMAGE, image=image)
+    return Finding(
+        fingerprint=compute_fingerprint(EOSL_RULE, location, name),
+        rule_id=EOSL_RULE,
+        title=f"Base image OS is end of life: {name}",
+        description=(
+            f"{name} no longer receives security updates, so new vulnerabilities in its packages "
+            "will never be fixed and may not even be reported."
+        ),
+        severity=Severity.MEDIUM,
+        confidence=Confidence.HIGH,
+        category=Category.DEPENDENCY,
+        cwe=[1104],
+        owasp=["A06:2021"],
+        location=location,
+        evidence=f"{image}: {name} (end of support)",
+        remediation="Move the Dockerfile's FROM line to a supported release of the base image.",
+        references=["https://endoflife.date/"],
+        sources=[SOURCE],
     )
 
 

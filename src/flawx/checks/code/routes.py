@@ -316,3 +316,6 @@ def route_map(root: Path, exclude: Sequence[str] = ()) -> list[Route]:
     """Every route found under `root`, sorted by path then method."""
     routes = {*express_routes(root, exclude), *next_routes(root, exclude)}
     return sorted(routes, key=lambda r: (r.path, r.method, r.file, r.line))
+
+
+call_args = _call_args  # public alias, used by the safe-fix patches (FX-071)

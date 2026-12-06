@@ -19,8 +19,9 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -96,6 +97,9 @@ class WebClient:
         self.base_url = base_url
         self.host = (urlsplit(base_url).hostname or "").lower()
         self.budget = budget
+        self._verify = verify
+        self._transport = transport
+        self._anon: httpx.Client | None = None
         self._client = httpx.Client(
             headers={"User-Agent": USER_AGENT, **(headers or {})},
             cookies=dict(cookies or {}),
@@ -107,6 +111,21 @@ class WebClient:
 
     def close(self) -> None:
         self._client.close()
+        if self._anon is not None:
+            self._anon.close()
+
+    def _anonymous_client(self) -> httpx.Client:
+        """A client without the configured auth headers/cookies, with an empty cookie jar."""
+        if self._anon is None:
+            self._anon = httpx.Client(
+                headers={"User-Agent": USER_AGENT},
+                timeout=TIMEOUT_S,
+                follow_redirects=False,
+                verify=self._verify,
+                transport=self._transport,
+            )
+        self._anon.cookies.clear()
+        return self._anon
 
     def __enter__(self) -> WebClient:
         return self
@@ -114,13 +133,26 @@ class WebClient:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def request(self, method: str, url: str, *, headers: Mapping[str, str] | None = None) -> Page:
-        """Send one request and follow same-host redirects. Raises httpx.HTTPError."""
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        headers: Mapping[str, str] | None = None,
+        anonymous: bool = False,
+        content: bytes | None = None,
+    ) -> Page:
+        """Send one request and follow same-host redirects. Raises httpx.HTTPError.
+
+        `anonymous=True` sends it without the configured `url.auth` headers/cookies and without
+        cookies from earlier responses (used to test what a logged-out visitor gets).
+        """
+        client = self._anonymous_client() if anonymous else self._client
         current = url
         redirects: list[str] = []
         for _ in range(MAX_REDIRECTS + 1):
             self.budget.acquire()
-            with self._client.stream(method, current, headers=headers) as response:
+            with client.stream(method, current, headers=headers, content=content) as response:
                 body = b""
                 for chunk in response.iter_bytes():
                     body += chunk
@@ -137,8 +169,10 @@ class WebClient:
                 return Page(current, response.status_code, response.headers, body, redirects)
         return Page(current, response.status_code, response.headers, body, redirects)
 
-    def get(self, url: str, *, headers: Mapping[str, str] | None = None) -> Page:
-        return self.request("GET", url, headers=headers)
+    def get(
+        self, url: str, *, headers: Mapping[str, str] | None = None, anonymous: bool = False
+    ) -> Page:
+        return self.request("GET", url, headers=headers, anonymous=anonymous)
 
 
 @dataclass
@@ -149,6 +183,7 @@ class WebContext:
     home: Page  # the target URL, fetched once and shared by all checks
     profile: Profile = Profile.STANDARD
     local: bool = False  # loopback/private target
+    code_roots: tuple[Path, ...] = ()  # the scan's project folders (route map, FX-078)
 
     def url(self, path: str) -> str:
         return urljoin(self.home.url, path)
@@ -220,6 +255,7 @@ def _load_checks() -> None:
         dns_email,
         exposed_files,
         headers,
+        routes,
         tls,
     )
 
@@ -239,6 +275,7 @@ def run(
     resolve: ResolveFn = system_resolve,
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    code_roots: Sequence[Path] = (),
 ) -> UnitResult:
     """The `web-passive` unit: fetch the target once, then run every registered check."""
     started = time.monotonic()
@@ -275,7 +312,13 @@ def run(
                 duration_s=time.monotonic() - started,
             )
         context = WebContext(
-            target=url, client=client, config=config, home=home, profile=profile, local=local
+            target=url,
+            client=client,
+            config=config,
+            home=home,
+            profile=profile,
+            local=local,
+            code_roots=tuple(code_roots),
         )
         for name, check in checks.items():
             try:

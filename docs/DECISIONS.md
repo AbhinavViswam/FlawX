@@ -185,3 +185,56 @@ unchanged; it doesn't create findings from the map. FX-NX-002 already flags unpr
 state-changing Next.js handlers.
 Consequences: Runtime verification of the unauthenticated routes (FX-AC-006) and seeding the URL
 scan with them build on this map (FX-078). The JSON row shape is now a contract.
+
+## ADR-018: Access-control testing: `url.auth_b`, `url.har` and the gated `access-control` unit
+Date: 2026-12-05 · Status: accepted · Author: Claude (Opus 5.5). Additive config contract change.
+Context: PLAN.md differentiator 1 (IDOR/BOLA) and FX-AC-004/005 need a second identity, a list
+of user A's requests, and requests that go beyond passive checks.
+Decision: Two optional `flawx.yml` keys: `url.auth_b` (same shape as `url.auth`; a different,
+*normal* user) and `url.har` (a HAR recording of user A; relative to the project root). One new
+**gated** unit `access-control` (deep profile, or `url.active: true`; ADR-006 safety guard; at most
+120 requests) runs JWT tampering, the IDOR/auth replay and the login rate-limit test, in that
+order. Replays are **GET only**. POSTs go only to the login route (wrong passwords for a made-up
+user). Without a HAR the protected GET routes from the code route map are replayed. Evidence
+never contains tokens, secrets or response bodies.
+Consequences: OpenAPI as a request source is a follow-up (FX-079). Write-method IDOR (PUT/DELETE
+on A's objects) is deliberately out of scope: replaying writes can destroy data.
+
+## ADR-019: `url.openapi` as an IDOR request source
+Date: 2026-12-05 · Status: accepted · Author: Claude (Opus 5.5). Additive config contract change.
+Decision: Optional `url.openapi` (OpenAPI 3.x or Swagger 2.0, JSON/YAML, relative to the project
+root). Its GET operations are replayed by the access-control unit alongside `url.har`. The code route
+map is used only when neither is set. Parameter values come from examples/defaults/enums (ints → 1,
+uuid → a fixed UUID). Operations whose path parameters can't be filled are skipped. An operation
+counts as "needs login" (FX-AC-002) only if the spec declares security for it.
+
+## ADR-020: `flawx watch` command
+Date: 2026-12-05 · Status: accepted · Author: Claude (Opus 5.5). Additive CLI change (contract).
+Decision: `flawx watch [PATH] [-p PROFILE=quick] [-c FILE] [--interval SECONDS=2]` polls file
+mtimes (stdlib, no event-library dependency; `code.exclude` pruned), debounces until one interval
+passes without a change, re-runs the scan **code-only** (URL targets are dropped) and prints the
+findings that appeared or were resolved since the previous run. Nothing is saved to the history
+and no report files are written. Ctrl+C stops it.
+
+## ADR-021: `flawx fix` writes a patch, never edits
+Date: 2026-12-05 · Status: accepted · Author: Claude (Opus 5.5). Additive CLI change (contract).
+Decision: `flawx fix [PATH] [-c FILE] [--from REPORT.json] [-o PATCH]` is dry-run by design. It
+writes a unified diff (default `<report.output_dir>/flawx-fix.patch`, applicable with `git apply`)
+and prints a table of the proposed changes. It has no flag to apply them. Fixers are mechanical
+only: cookie flags on `res.cookie()` (`secure` tied to `NODE_ENV === "production"` so local HTTP
+keeps working), helmet for Express apps (+ `helmet` in package.json), and raising **direct** npm
+dependency ranges to the needed fixed version (from a scan's JSON report; major bumps flagged).
+Lockfiles are not edited; the user runs `npm install`.
+Consequences: Anything needing judgment (CORS origins, CSP content, auth) stays a finding with
+remediation text, not a patch.
+
+## ADR-022: `--image` and `image.targets` for container image scans
+Date: 2026-12-05 · Status: accepted · Author: Claude (Opus 5.5). Additive CLI + config contract change.
+Decision: `flawx scan --image NAME` (repeatable) and `image.targets` in flawx.yml add IMAGE targets
+(new orchestrator `TargetKind.IMAGE`). Unit `trivy-image` runs `trivy image --image-src
+docker,podman,containerd --scanners vuln`: **local images only**. FlawX never pulls from a registry;
+a missing image fails with "`docker pull` it first". The unit runs in every profile when an image
+is given (CHECKS said D, but asking for an image is explicit). Results are FX-CT-007 on `image`
+locations (fingerprints differ from `trivy fs` findings), plus FX-CT-008 when Trivy marks the
+image's OS as end of support. Binary only for now: Trivy-in-Docker would need the Docker socket
+mounted.
