@@ -1206,3 +1206,22 @@ check; sqlmap download (FX-061); FX-053/052; FX-038.
 - `sqlmap --version` prints `1.10.12#pip` followed by `Press Enter to continue...`; `runners/base.py: run_command` passes `stdin=subprocess.DEVNULL` so it exits immediately, and `parse_version` extracts `1.10.12`.
 - Partial INI files (`-c`) fail in sqlmap (`[CRITICAL] missing a mandatory section 'Target'`) while still exiting 0; `-l <har>` avoids `-c` and handles multiple GET/POST targets plus auth headers/cookies in one `0600` file, and `runners/sqlmap.py` checks for `[CRITICAL]` when no CSV was written.
 **Next:** Only `FX-070` (AI explain/fix, deferred by human) remains `todo` in `docs/TASKS.md`.
+
+## 2026-12-06 · Claude (Opus 5.5) · Task(s): M7 planning (docs only)
+**Done:** Planned the "complete UI" milestone with the human: everything usable from `flawx ui`,
+light on RAM/CPU. New `docs/UI_PLAN.md` (stack rules, resource budget, security rules, page map,
+design system, per-task specs FX-084..FX-093, testing, agent notes). `docs/TASKS.md`: new M7
+table (all `todo`). `docs/DECISIONS.md`: ADR-023 (HTMX + Alpine CSP build + CSS design system, no
+JS build). `AGENTS.md` section 1: pointer to UI_PLAN.md. No source code changed.
+**In progress / unfinished:** none. ADR-024 (managed tool folder `~/.flawx/tools/`, partly
+superseding ADR-002) is deliberately left to FX-088.
+**Checks:** docs only; tree was green at the start (the human ran the checks and pushed).
+**New deps / pinned tool versions:** none yet. FX-084 needs the human to download the Alpine.js
+CSP build (`@alpinejs/csp`, `dist/cdn.min.js`) into `src/flawx/dashboard/static/alpine-csp.min.js`.
+**Gotchas:** The dashboard CSP forbids `unsafe-eval`, so only Alpine's CSP build works and
+components must be registered with `Alpine.data` in `static/flawx.js` (no inline expressions
+that need eval). GitHub push protection flagged the fake `sk_live_FLAWXDEMO...` in
+`tests/unit/test_web_client_bundle.py`; the human allowed it. New fake keys of real shapes should
+be split (`"sk_" + "live_..."`) to avoid that.
+**Next:** FX-084 (design system + restyle), after the human provides the Alpine CSP file. The
+human reviews the look before FX-085..FX-092 start.

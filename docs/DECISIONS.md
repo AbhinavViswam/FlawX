@@ -238,3 +238,19 @@ is given (CHECKS said D, but asking for an image is explicit). Results are FX-CT
 locations (fingerprints differ from `trivy fs` findings), plus FX-CT-008 when Trivy marks the
 image's OS as end of support. Binary only for now: Trivy-in-Docker would need the Docker socket
 mounted.
+
+## ADR-023: Complete UI stack: HTMX + Alpine CSP build + CSS design system, no JS build
+Date: 2026-12-06 · Status: accepted · Author: Claude (Opus 5.5). Refines ADR-001 and ADR-013.
+Context: The human wants every FlawX feature usable from `flawx ui` (scans of all kinds, reports,
+settings, tool status and installs). Options were a React/Vite single-page app, a desktop
+wrapper, or extending the existing server-rendered dashboard.
+Decision: Keep FastAPI + Jinja2 + HTMX. Add only the **Alpine.js CSP build** (vendored, works
+under our `default-src 'self'` CSP; standard Alpine needs `unsafe-eval`) for in-page state, and a
+hand-written CSS design system (custom properties, light/dark). No Node, npm, bundler, CDN, web
+font or JS chart library; charts stay server-rendered SVG. Resource budget: idle RSS <= 150 MB,
+no idle threads or polling, polling only while a job runs, one heavy job at a time, static assets
+<= 150 KB. Full rules and task specs: `docs/UI_PLAN.md`.
+Consequences: One `pip install` still gives the whole product, with few third-party JS files to
+trust (a security tool should keep its supply chain small). Very app-like interactions
+(drag-and-drop, complex client state) are harder; if one screen ever needs that, a new ADR may
+add a small library for that screen only. A desktop window wrapper remains possible later.
