@@ -9,7 +9,7 @@
 
 {% call ui.card(title="Choose project") %}
 <form class="new-scan" method="get" action="/settings">
-  {{ ui.field("Project folder (absolute path)", "path", id="settings-path", value=form_path, placeholder="C:\\code\\my-app", required=True, grow=True) }}
+  {{ ui.folder_field("Project folder (absolute path)", "path", id="settings-path", value=form_path, placeholder="C:\\code\\my-app", required=True) }}
   {{ ui.button("Load", type="submit") }}
 </form>
 {% if project_choices %}

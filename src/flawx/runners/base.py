@@ -52,6 +52,7 @@ class ToolSpec:
     version_args: tuple[str, ...] = ()  # e.g. ("--version",); empty = no version check
     min_version: str | None = None  # inclusive
     max_version: str | None = None  # exclusive (usually the next major version)
+    purpose: str = ""  # short UI/doctor summary of what the tool checks
 
     @property
     def version_range(self) -> str:
@@ -83,6 +84,7 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("--version",),
             min_version="2.0",
             max_version="3",
+            purpose="JS/TS/Next.js SAST code rules (injection, XSS, auth, SSRF, secrets)",
         ),
         ToolSpec(
             name="trivy",
@@ -92,6 +94,7 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("--version",),
             min_version="0.70",
             max_version="1",
+            purpose="Dependencies (npm CVEs & licenses), Dockerfiles, compose & container images",
         ),
         ToolSpec(
             name="gitleaks",
@@ -101,6 +104,7 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("version",),
             min_version="8.19",
             max_version="9",
+            purpose="Hard-coded secrets & credentials (working tree & git history)",
         ),
         ToolSpec(
             name="osv",
@@ -110,6 +114,7 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("--version",),
             min_version="2.0",
             max_version="3",
+            purpose="Package vulnerabilities, malicious packages & deprecated dependencies",
         ),
         ToolSpec(
             name="nuclei",
@@ -119,12 +124,14 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("-version",),
             min_version="3.0",
             max_version="4",
+            purpose="Live URL CVE templates, exposed files/panels & deep open-redirect probes",
         ),
         ToolSpec(
             name="zap",
             binaries=("zap.sh", "zap.bat", "zaproxy"),
             docker_image="zaproxy/zap-stable",
             install_hint="https://www.zaproxy.org/download/",
+            purpose="OWASP ZAP passive baseline & deep active web crawling/attack scan",
         ),
         ToolSpec(
             name="sqlmap",
@@ -134,6 +141,7 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("--version",),
             min_version="1.7",
             max_version="2",
+            purpose="Deep SQL injection probing on URL parameters & forms (gated)",
         ),
     )
 }

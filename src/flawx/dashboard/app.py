@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import re
 import secrets
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator, Sequence
@@ -34,6 +35,7 @@ from flawx import __version__
 from flawx.core.baseline import append_ignore_rule, format_ignore_rule, load_ignore
 from flawx.core.scoring import risk_score
 from flawx.dashboard.filters import FindingFilter, options_for
+from flawx.dashboard.fsbrowse import is_folder, list_folders
 from flawx.dashboard.jobs import JobState, ScanBusyError, ScanJob, ScanManager, UnitsFactory
 from flawx.dashboard.trend import build_trend
 from flawx.dashboard.watcher import WatchManager
@@ -47,6 +49,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_PORT = 7878
 TOKEN_HEADER = "X-FlawX-Token"  # noqa: S105 (header name, not a secret)
+_PICKER_ID = re.compile(r"[a-z][a-z0-9_-]{0,39}")  # folder-picker field id / input name
 TOKEN_FIELD = "csrf_token"  # noqa: S105 (form field name, not a secret)
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 PAGE_CSP = (
@@ -55,7 +58,7 @@ PAGE_CSP = (
 )
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    "Referrer-Policy": "same-origin",
     "X-Frame-Options": "DENY",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cache-Control": "no-store",
@@ -607,6 +610,29 @@ def create_app(
         )
         resp.status_code = status_code
         return resp
+
+    def _picker_ctx(field: str, name: str, req: str, ph: str) -> dict[str, str]:
+        if not _PICKER_ID.fullmatch(field) or not _PICKER_ID.fullmatch(name):
+            raise HTTPException(status_code=400, detail="bad field")
+        return {"field": field, "name": name, "req": "1" if req == "1" else "", "ph": ph[:80]}
+
+    @app.get("/fs/browse", response_class=HTMLResponse)
+    def fs_browse(
+        field: str, name: str = "path", req: str = "", ph: str = "", path: str = ""
+    ) -> HTMLResponse:
+        """Folder picker panel (FX-095, ADR-026): folder names only, read-only."""
+        ctx = _picker_ctx(field, name, req, ph)
+        return render(
+            "_folder_browser.html.j2", listing=list_folders(path), home=str(Path.home()), **ctx
+        )
+
+    @app.get("/fs/pick", response_class=HTMLResponse)
+    def fs_pick(
+        field: str, name: str = "path", req: str = "", ph: str = "", path: str = ""
+    ) -> HTMLResponse:
+        ctx = _picker_ctx(field, name, req, ph)
+        picked = is_folder(path)
+        return render("_folder_pick.html.j2", picked=str(picked) if picked else "", **ctx)
 
     @app.get("/guide", response_class=HTMLResponse)
     def guide_page() -> HTMLResponse:

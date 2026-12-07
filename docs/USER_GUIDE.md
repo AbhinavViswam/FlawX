@@ -78,6 +78,8 @@ secrets are fake.
    - **New scan:** go to **Folder**, enter the full path, e.g.
      `C:\...\flawx\demo\vulnerable-express`, choose profile **quick**, then click the start
      button.
+   - Instead of typing the path, click **Browse…** next to the field, click through your
+     folders, then **Use this folder**. Only folder names are shown and nothing is uploaded.
 2. **Expect:** a live progress page that lists each scan unit (code, secrets, dependencies…) as
    it finishes.
 3. When it's done, you're taken to the **scan result** page. **Expect:**
@@ -201,6 +203,11 @@ Open **Projects** and click the demo project.
 3. Turn Watch off. It also stops automatically when you stop `flawx ui`.
 
 ## 12. Settings (`flawx.yml`)
+
+`flawx.yml` is an optional file in your project's root that tells FlawX how to scan that project.
+Every setting, its default and a short explanation are in
+[`flawx.example.yml`](../flawx.example.yml) at the root of the FlawX repo. You can also copy that
+file into your project, rename it to `flawx.yml` and keep only what you change.
 
 1. Open **Settings**, enter a project folder and load it.
 2. Change a field, e.g. **profile** = `quick`, or add an **exclude** path. Click preview.

@@ -32,7 +32,10 @@
           {% for row in wizard_tools.tools %}
             {% if row.mode.value == "missing" %}
               <div class="wizard-tool">
-                <span class="mono">{{ row.name }}</span>
+                <div>
+                  <span class="mono">{{ row.name }}</span>
+                  {% if row.purpose %}<div class="muted">{{ row.purpose }}</div>{% endif %}
+                </div>
                 {% if row.name in wizard_installable %}
                   <form class="inline-form" method="post" action="/tools/{{ row.name }}/install">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

@@ -1,0 +1,31 @@
+{# Folder picker panel (FX-095), swapped into #<field>-browser. Lists folder names only. #}
+{%- set ctx = {"field": field, "name": name, "req": req, "ph": ph} -%}
+{%- set target = "#" ~ field ~ "-browser" -%}
+<div class="card folder-panel">
+  <div class="page-head">
+    <code>{{ listing.path }}</code>
+    <div class="form-actions">
+      <button type="button" class="button sm" hx-get="/fs/pick?{{ dict(ctx, path=listing.path|string)|urlencode }}" hx-target="{{ target }}">Use this folder</button>
+      <button type="button" class="button secondary sm" hx-get="/fs/pick?{{ ctx|urlencode }}" hx-target="{{ target }}">Close</button>
+    </div>
+  </div>
+  {% if listing.error %}<p class="muted">{{ listing.error }}</p>{% endif %}
+  <div class="chip-row" aria-label="Locations">
+    <button type="button" class="chip" hx-get="/fs/browse?{{ dict(ctx, path=home)|urlencode }}" hx-target="{{ target }}">Home</button>
+    {% for root in listing.roots %}
+      <button type="button" class="chip" hx-get="/fs/browse?{{ dict(ctx, path=root|string)|urlencode }}" hx-target="{{ target }}">{{ root }}</button>
+    {% endfor %}
+    {% if listing.parent %}
+      <button type="button" class="chip" hx-get="/fs/browse?{{ dict(ctx, path=listing.parent|string)|urlencode }}" hx-target="{{ target }}">↑ Up</button>
+    {% endif %}
+  </div>
+  <div class="chip-row folder-list" aria-label="Folders">
+    {% for d in listing.dirs %}
+      <button type="button" class="chip" hx-get="/fs/browse?{{ dict(ctx, path=d|string)|urlencode }}" hx-target="{{ target }}">{{ d.name }}</button>
+    {% else %}
+      <span class="muted">No sub-folders here.</span>
+    {% endfor %}
+  </div>
+  {% if listing.truncated %}<p class="muted">Showing the first {{ listing.dirs|length }} folders.</p>{% endif %}
+  <p class="muted">Click a folder to open it, then <strong>Use this folder</strong>. Only folder names are shown; nothing is uploaded.</p>
+</div>

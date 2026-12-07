@@ -116,7 +116,11 @@ def test_dashboard_security_headers(db: Path) -> None:
     assert "frame-ancestors 'none'" in headers["content-security-policy"]
     assert headers["x-content-type-options"] == "nosniff"
     assert headers["x-frame-options"] == "DENY"
-    assert headers["referrer-policy"] == "no-referrer"
+    assert headers["referrer-policy"] == "same-origin"
+    # A <meta name="referrer"> overrides the header in browsers; no-referrer there makes
+    # Chromium send `Origin: null` on form POSTs, which the origin guard refuses (ADR-025).
+    assert '<meta name="referrer" content="same-origin">' in response.text
+    assert "no-referrer" not in response.text
 
 
 def test_dashboard_static_css(db: Path) -> None:
@@ -157,6 +161,8 @@ def test_dashboard_post_rejects_foreign_origin(db: Path) -> None:
         "/test-only/echo", headers={TOKEN_HEADER: TOKEN, "origin": "https://evil.example"}
     )
     assert evil.status_code == 403
+    null_origin = client.post("/test-only/echo", headers={TOKEN_HEADER: TOKEN, "origin": "null"})
+    assert null_origin.status_code == 403
     same = client.post("/test-only/echo", headers={TOKEN_HEADER: TOKEN, "origin": f"http://{HOST}"})
     assert same.status_code == 200
 

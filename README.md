@@ -37,6 +37,11 @@ Options: `--profile/-p quick|standard|deep`, `--config/-c FILE`, `--format/-f ht
 (repeatable), `--output/-o DIR`, `--fail-on SEVERITY`, `--url URL`, `--i-own-this`, `--no-save`,
 `--update-baseline`.
 
+Project settings (profile, excludes, URL targets and login, images, report formats, `fail_on`)
+go in an optional `flawx.yml` in the scanned project's root. Copy
+[`flawx.example.yml`](flawx.example.yml), which lists every setting with its default, and keep
+only what you change. Secrets are written as `${ENV_VAR}`, never in plain text.
+
 Exit codes: **0** no finding at or above `fail_on` (default `high`) · **1** there is one ·
 **2** error (bad path or config) or nothing was scanned (no tools found). Every scan is also saved
 to the local history in `~/.flawx/flawx.db` (`FLAWX_HOME` changes the folder) unless you pass `--no-save`.

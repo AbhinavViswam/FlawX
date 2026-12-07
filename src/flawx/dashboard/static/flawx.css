@@ -269,3 +269,5 @@ progress{width:320px;max-width:100%;height:10px;vertical-align:middle;margin-rig
 .wizard-tool{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0}
 .wizard-about{margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}
 .guide-step{scroll-margin-top:12px}.guide-step ol,.guide-step ul,.guide-toc ol{margin:4px 0;padding-left:22px}.guide-step li{margin:4px 0}
+.tool-purpose{font-size:12px;margin-top:2px;max-width:250px}
+.folder-row{display:flex;gap:8px}.folder-row .input{flex:1}.folder-list{max-height:260px;overflow:auto}button.chip{cursor:pointer}

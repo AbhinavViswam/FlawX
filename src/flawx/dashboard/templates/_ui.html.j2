@@ -70,6 +70,25 @@
   </div>
 {% endmacro %}
 
+{# Path input + "Browse…" server-side folder picker (FX-095). The picker returns the input
+   via hx-swap-oob, so the input markup lives in one macro shared with _folder_pick.html.j2. #}
+{% macro folder_input(id, name, value="", placeholder="", required=False, oob=False) %}
+<input class="input" id="{{ id }}" type="text" name="{{ name }}" value="{{ value }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if required %} required{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}>
+{% endmacro %}
+
+{% macro folder_field(label, name, id, value="", placeholder="", help=None, required=False) %}
+  {%- set ctx = {"field": id, "name": name, "req": "1" if required else "", "ph": placeholder} -%}
+  <div class="field grow">
+    <label class="field-label" for="{{ id }}">{{ label }}</label>
+    <div class="folder-row">
+      {{ folder_input(id, name, value, placeholder, required) }}
+      <button type="button" class="button secondary" hx-get="/fs/browse?{{ ctx|urlencode }}" hx-include="#{{ id }}" hx-target="#{{ id }}-browser" aria-controls="{{ id }}-browser">Browse…</button>
+    </div>
+    {% if help %}<span class="field-help">{{ help }}</span>{% endif %}
+    <div id="{{ id }}-browser" aria-live="polite"></div>
+  </div>
+{% endmacro %}
+
 {% macro select(label, name, options, selected="", id=None, multiple=False, size=None, help=None, empty_label=None) %}
   {%- set sid = id or ("select-" ~ name) -%}
   <div class="field">

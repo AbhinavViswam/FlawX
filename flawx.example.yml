@@ -27,7 +27,7 @@ image:
   targets: []               # local container images to scan with trivy, e.g. ["myapp:latest"] (never pulled)
 
 report:
-  formats: [html, json]      # html | json | sarif | markdown
+  formats: [html, json]      # html | json | sarif | markdown | badge
   output_dir: .flawx
 
 fail_on: high                # CI exit code != 0 if a NEW finding is at or above this severity

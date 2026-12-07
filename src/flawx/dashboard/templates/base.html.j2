@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">{# must match the header (ADR-025): no-referrer makes browsers send Origin: null on form POSTs #}
 <title>{% block title %}FlawX{% endblock %}</title>
 <link rel="icon" type="image/svg+xml" href="/static/logo.svg?v={{ version }}">
 <link rel="stylesheet" href="/static/flawx.css?v={{ version }}">

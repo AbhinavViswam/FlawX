@@ -19,7 +19,7 @@
 
   {% call ui.tabs([("folder", "Folder"), ("url", "URL"), ("image", "Image")], default_tab=default_tab) %}
     {% call ui.tab_panel("folder") %}
-      {{ ui.field(
+      {{ ui.folder_field(
         "Project folder (absolute path)",
         "path",
         id="scan-path",

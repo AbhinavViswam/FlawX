@@ -45,6 +45,7 @@ class ToolRow:
     details: str
     install_hint: str
     resolved: ResolvedTool
+    purpose: str = ""
 
 
 @dataclass(frozen=True)
@@ -143,6 +144,7 @@ def check_tools_status(
                 details=details,
                 install_hint=spec.install_hint,
                 resolved=resolved,
+                purpose=spec.purpose,
             )
         )
     nuclei_ok, nuclei_path = _nuclei_templates_status()

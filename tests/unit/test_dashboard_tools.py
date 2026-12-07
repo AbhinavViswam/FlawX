@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from pathlib import Path
 
 import pytest
@@ -78,8 +79,10 @@ def test_doctor_and_tools_page_share_same_detection(
         base_url=f"http://{HOST}",
     )
     page = client.get("/tools").text
-    for name in TOOLS:
-        assert name in page
+    plain_page = html.unescape(page)
+    for spec in TOOLS.values():
+        assert spec.name in page
+        assert spec.purpose and spec.purpose in plain_page
     assert "8.30.1" in page and "2.1.0" in page
     assert "Get Docker Desktop" in page and DOCKER_DESKTOP_URL in page
     assert "present" in page

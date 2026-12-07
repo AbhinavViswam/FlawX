@@ -14,7 +14,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="origin_form" value="quick">
   <span class="cmd-prompt" aria-hidden="true">$ flawx scan</span>
-  {{ ui.field("Scan a folder", "path", id="scan-path", value=form_path, placeholder="C:\\code\\my-app", required=True, grow=True) }}
+  {{ ui.folder_field("Scan a folder", "path", id="scan-path", value=form_path, placeholder="C:\\code\\my-app", required=True) }}
   {{ ui.select(
     "Profile",
     "profile",

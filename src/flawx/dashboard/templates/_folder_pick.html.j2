@@ -1,0 +1,4 @@
+{# Closes the folder picker (empty swap) and, if a folder was chosen, replaces the path input
+   out-of-band with the chosen value (FX-095). #}
+{%- import "_ui.html.j2" as ui -%}
+{%- if picked %}{{ ui.folder_input(field, name, picked, ph, req == "1", oob=True) }}{% endif -%}

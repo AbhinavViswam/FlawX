@@ -82,12 +82,15 @@
 {% call ui.table_wrap() %}
 <table class="findings">
   <thead>
-    <tr><th>Tool</th><th>Mode</th><th>Version</th><th>Supported</th><th>Path / Image</th><th>Install / Action</th></tr>
+    <tr><th>Tool &amp; checks</th><th>Mode</th><th>Version</th><th>Supported</th><th>Path / Image</th><th>Install / Action</th></tr>
   </thead>
   <tbody>
   {% for row in status.tools %}
     <tr>
-      <td class="mono"><strong>{{ row.name }}</strong></td>
+      <td>
+        <div class="mono"><strong>{{ row.name }}</strong></div>
+        {% if row.purpose %}<div class="muted tool-purpose">{{ row.purpose }}</div>{% endif %}
+      </td>
       <td>
         {% if row.mode.value == "binary" %}
           <span class="pill pill-done">binary</span>

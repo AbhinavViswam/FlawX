@@ -46,7 +46,7 @@
 <ol>
   <li>Go to <a href="/scan">New scan</a> → <strong>Folder</strong>, enter
     {% if demo_app_path %}<code>{{ demo_app_path }}</code>{% else %}the full path to <code>demo/vulnerable-express</code>{% endif %},
-    choose profile <strong>quick</strong> and start the scan.</li>
+    choose profile <strong>quick</strong> and start the scan. Instead of typing a path you can click <strong>Browse…</strong>, open folders, then <strong>Use this folder</strong>.</li>
   <li>A live progress page lists each scan unit (code, secrets, dependencies…) as it finishes.</li>
   <li>When it's done you land on the result page. Expect a <strong>low grade (D or F)</strong> with findings such as SQL injection, command injection, a hardcoded AWS key, a committed <code>.env</code> and private key, and Dockerfile problems.</li>
 </ol>
@@ -110,6 +110,7 @@
 {% endcall %}
 
 {% call ui.card("10. Settings (flawx.yml)", extra_class="guide-step", id="settings") %}
+<p><code>flawx.yml</code> is an optional file in your project's root that tells FlawX how to scan that project. Every setting with its default is listed in <code>flawx.example.yml</code> at the root of the FlawX repo; copy it into your project as <code>flawx.yml</code> and keep only what you change.</p>
 <ol>
   <li>Open <a href="/settings">Settings</a> and load a project folder.</li>
   <li>Change fields (profile, excludes, URL auth, image targets…) or use the raw YAML editor. Preview shows a diff before anything is saved.</li>

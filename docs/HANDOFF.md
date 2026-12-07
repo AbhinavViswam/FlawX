@@ -1412,3 +1412,43 @@ human reviews the look before FX-085..FX-092 start.
 **New deps / pinned tool versions:** None.
 **Gotchas:** The guide text lives in two places (`docs/USER_GUIDE.md` and `guide.html.j2`); keep them in sync when UI labels change.
 **Next:** Human tests the UI via **How to use**. Only FX-070 (deferred) remains.
+
+## 2026-12-07 · Gemini · Task(s): Dashboard POST Origin bugfix (ADR-025)
+**Done:**
+- Fixed `SECURITY_HEADERS["Referrer-Policy"]` in `src/flawx/dashboard/app.py` from `"no-referrer"` to `"same-origin"` so Chromium/Edge browsers send the matching `http://127.0.0.1:<port>` `Origin` header on same-origin `<form method="post">` submissions instead of `Origin: null` (which triggered `403 Cross-origin request refused`).
+- Recorded **ADR-025** (refining ADR-013) in `docs/DECISIONS.md` and updated `tests/unit/test_dashboard.py` (verifying `Referrer-Policy: same-origin` and asserting `"origin": "null"` remains blocked).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1071 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** `TestClient` (httpx) never rewrites `Origin` from `Referrer-Policy: no-referrer`, so only real Chromium/Edge form submissions caught this.
+**Next:** Restart `flawx ui` and re-test Re-check / form POSTs in browser.
+
+## 2026-12-07 · Gemini · Task(s): Tools page descriptions
+**Done:**
+- Added `purpose` descriptions to every `ToolSpec` in `src/flawx/runners/base.py` and propagated `ToolRow.purpose` in `src/flawx/core/tools_status.py`.
+- Updated `src/flawx/dashboard/templates/tools.html.j2` (**Tool & checks** column with wrapped subtitle per tool), `_wizard.html.j2`, `src/flawx/dashboard/static/flawx.css` (`.tool-purpose`), and `tests/unit/test_dashboard_tools.py`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1071 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Restart `flawx ui` to inspect the updated `/tools` table.
+
+## 2026-12-07 · Claude (Opus 5.5) · Task(s): ADR-025 follow-up (Origin: null on form POSTs)
+**Done:** The ADR-025 header change alone did not fix the bug: `base.html.j2` still had `<meta name="referrer" content="no-referrer">`, which overrides the response header in the browser, so form POSTs (e.g. Re-check on `/tools`) still sent `Origin: null` and got 403. Changed the meta tag to `same-origin` and extended `test_dashboard_security_headers` to assert the meta tag and that `no-referrer` no longer appears in dashboard pages. The standalone HTML report (`report/templates/report.html.j2`) keeps `no-referrer`; it has no forms.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1071 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** A running `flawx ui` must be restarted to pick up template changes; a hard refresh (Ctrl+F5) clears any cached page.
+**Next:** Human restarts `flawx ui` and re-tests Re-check / New scan / Settings save in the browser.
+
+## 2026-12-07 · Claude (Opus 5.5) · Task(s): FX-095 (folder picker)
+**Done:**
+- `src/flawx/dashboard/fsbrowse.py` (`list_folders`, `is_folder`, `filesystem_roots`): read-only folder-name listing, hidden/dot/`$` folders skipped, nearest-existing-parent fallback, 500-entry cap.
+- `GET /fs/browse` + `GET /fs/pick` in `dashboard/app.py`; templates `_folder_browser.html.j2` and `_folder_pick.html.j2`; `ui.folder_input` / `ui.folder_field` macros in `_ui.html.j2`. "Browse…" now sits next to the folder fields on Dashboard, New scan and Settings. Zero JS (the chosen path comes back via `hx-swap-oob`); about 130 B of CSS (static assets now 153,312 of 153,600 B).
+- ADR-026; the user guide (`docs/USER_GUIDE.md` and `/guide`) mentions Browse….
+- `tests/unit/test_dashboard_folder_picker.py` (16 tests).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1087 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** The static-asset budget has only about 290 B left; the next UI change that needs CSS should trim something or record a budget decision.
+**Next:** Human restarts `flawx ui` and tries Browse… on New scan.
