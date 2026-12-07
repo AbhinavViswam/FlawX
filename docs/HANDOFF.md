@@ -1452,3 +1452,94 @@ human reviews the look before FX-085..FX-092 start.
 **New deps / pinned tool versions:** None.
 **Gotchas:** The static-asset budget has only about 290 B left; the next UI change that needs CSS should trim something or record a budget decision.
 **Next:** Human restarts `flawx ui` and tries Browse… on New scan.
+
+## 2026-12-07 · Claude (Opus 5.5) · Task(s): FX-096 (readable durations)
+**Done:** New `src/flawx/report/duration.py` `format_duration(seconds, decimals=False)`: under a minute `45 s` (or `0.4 s` with `decimals`), then `1 min 5 s`, then `1 h 2 min 5 s`. Registered as Jinja filter `duration` in the dashboard and HTML report environments; used by the live job timer (`job_status.html.j2`), unit progress table (`_ui.html.j2`), scan page header, HTML report header and coverage table, and the CLI coverage table. Tests: `tests/unit/test_duration.py`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · ruff format ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1105 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** Use `|duration` in new templates instead of `"%.1f"|format(x) }} s`.
+**Next:** Human restarts `flawx ui` and checks the timer on a long scan.
+
+## 2026-12-07 · Gemini · Task(s): Tool-task job page labels
+**Done:**
+- Added `ScanJob.is_task` (`redirect_to is not None`) in `src/flawx/dashboard/jobs.py` and updated `app.py`, `base.html.j2`, `job.html.j2`, `job_status.html.j2`, and `_ui.html.j2` (`progress_list(item_label=...)`) so tool installs/updates show **Tools** nav active, `Running tool task:`, `flawx://tools / task`, `tasks finished`, `Task` column, `Back to Tools` on failure, and hide `Cancel scan` instead of presenting as a security scan.
+- Added assertions in `tests/unit/test_installer.py` verifying tool-task labels both while running and after completion.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1106 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Restart `flawx ui` to see the updated tool-task progress UI on installs/updates.
+
+## 2026-12-07 · Gemini · Task(s): ZAP pulled-image status on `/tools`
+**Done:**
+- Added `zap_image_present` (`_zap_image_pulled` running `docker image inspect` against `ZAP_IMAGE_REF` / `zaproxy/zap-stable`) in `src/flawx/core/tools_status.py`.
+- Updated `src/flawx/dashboard/templates/tools.html.j2` to append `(pulled locally)` and flip the ZAP action button to **Re-pull ZAP image** when present locally.
+- Added test coverage in `tests/unit/test_dashboard_tools.py` and refined the Docker stub in `tests/unit/test_installer.py`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1107 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Restart `flawx ui` and click **Re-check** on `/tools` to verify ZAP shows `(pulled locally)` and **Re-pull ZAP image**.
+
+## 2026-12-07 · Gemini · Task(s): One-click Rescan buttons
+**Done:**
+- Added 1-click **Rescan** POST forms (`POST /scans/new` with folder path + profile) on `/scans/{id}` (`scan.html.j2`, when `rescan_root` exists), `/projects` (`projects.html.j2`), and `/projects/detail` (`project.html.j2`).
+- Extended `GET /scan` (`app.py`) to accept optional `?path=` and `?profile=` query params to prefill the full scan form.
+- Added test coverage in `tests/unit/test_dashboard_projects.py`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1108 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Restart `flawx ui` to use the 1-click **Rescan** buttons.
+
+## 2026-12-07 · Gemini · Task(s): Dashboard clickable target links & row Rescan buttons
+**Done:**
+- Styled `.targets a` in `src/flawx/dashboard/static/flawx.css` with accent color + underline so project paths in `Recent scans` / `/scans` clearly look clickable.
+- Shown the `Projects:` quick-filter chip bar on `/` whenever `project_chips` is non-empty (even for a single project) in `src/flawx/dashboard/templates/index.html.j2`.
+- Added `_rescan_roots()` in `src/flawx/dashboard/app.py` and added one-click **Rescan** POST buttons next to **Open** and **Report** in `_ui.html.j2` (`scans_table`) for both `/` and `/scans`.
+- Extended `tests/unit/test_dashboard_projects.py` to assert row **Rescan**, project chips, and clickable link tooltips on `/` and `/scans`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1108 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Restart `flawx ui` and refresh `/` to inspect the updated Dashboard layout.
+
+## 2026-12-07 · Gemini · Task(s): Clarify running-app vs static targets in UI
+**Done:**
+- Updated `TOOLS` descriptions in `src/flawx/runners/base.py` to specify whether each scanner targets `Folder only (no running app needed)`, `Folder or image`, or `Live URL (app must be running)`.
+- Added a **What runs for each target** card on `/scan` (`src/flawx/dashboard/templates/new_scan.html.j2`) explaining Folder vs URL (passive vs gated active/deep) vs Image scans, plus test assertions in `tests/unit/test_dashboard_new_scan.py`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1108 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Restart `flawx ui` to see the updated descriptions on `/tools` and `/scan`.
+
+## 2026-12-07 · Gemini · Task(s): Explicit `/tools` columns (`Needs running app?`, `How it runs`)
+**Done:**
+- Added `needs_running_app` and `target_scope` fields on `ToolSpec` (`src/flawx/runners/base.py`) and `ToolRow` (`src/flawx/core/tools_status.py`).
+- Updated `src/flawx/dashboard/templates/tools.html.j2` headings to `Tool & checks | Needs running app? | How it runs | Version | Location / Image | Install / Action`, showing `Yes · Live URL (app must run)` vs `No · Folder ...` and explicit run-mode explanations (`Local executable (.exe / CLI)` / `Docker container` / `Not installed`).
+- Updated `tests/unit/test_dashboard_tools.py`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1108 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Restart `flawx ui` and inspect `/tools`.
+
+## 2026-12-07 · Claude (Opus 5.5) · Task(s): agent usage guide (docs only)
+**Done:** New `docs/AGENT_USAGE.md`: how an AI agent *uses* FlawX via the CLI. Covers safety rules (no `--i-own-this` without user confirmation, no installs), `flawx doctor`, scan commands and options, exit codes, report files in `<project>/.flawx/`, the `flawx-results.json` shape and a one-line Python summary, a suggested reporting format, `routes`/`fix`, dashboard driving for browser agents, and troubleshooting. Linked from AGENTS.md section 1 and the README Dashboard section.
+**In progress / unfinished:** None.
+**Checks:** docs only; no code changed in this entry.
+**New deps / pinned tool versions:** None.
+**Gotchas:** Keep the exit codes, report file names (`core/pipeline.py` `REPORT_FILES`) and CLI flags in AGENT_USAGE.md in sync if those contracts ever change.
+**Next:** Human tries it: ask an agent "read docs/AGENT_USAGE.md and scan demo/vulnerable-express".
+
+## 2026-12-07 · Gemini · Task(s): Update `/guide` (How to use) with run modes & target scopes
+**Done:**
+- Updated `src/flawx/dashboard/templates/guide.html.j2` (Sections 1, 2, 6, and Troubleshooting) to explain `Needs running app?`, `How it runs` (`binary` / `docker` / `missing`), why URL/image units show `skipped` on folder-only scans, `Rescan` buttons, and public URL passive vs gated active rules (`url.owned_domains` + `I own this target`).
+- Updated `tests/unit/test_dashboard_guide.py` assertions.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · mypy ✅ · pytest (`-m "not integration"`) ✅ (1108 passed, 11 deselected).
+**New deps / pinned tool versions:** None.
+**Gotchas:** None.
+**Next:** Restart `flawx ui` and visit `/guide`.

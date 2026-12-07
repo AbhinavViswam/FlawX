@@ -53,6 +53,8 @@ class ToolSpec:
     min_version: str | None = None  # inclusive
     max_version: str | None = None  # exclusive (usually the next major version)
     purpose: str = ""  # short UI/doctor summary of what the tool checks
+    needs_running_app: bool = False
+    target_scope: str = "Folder files"
 
     @property
     def version_range(self) -> str:
@@ -85,6 +87,8 @@ TOOLS: dict[str, ToolSpec] = {
             min_version="2.0",
             max_version="3",
             purpose="JS/TS/Next.js SAST code rules (injection, XSS, auth, SSRF, secrets)",
+            needs_running_app=False,
+            target_scope="Folder files",
         ),
         ToolSpec(
             name="trivy",
@@ -95,6 +99,8 @@ TOOLS: dict[str, ToolSpec] = {
             min_version="0.70",
             max_version="1",
             purpose="Dependencies (npm CVEs & licenses), Dockerfiles, compose & container images",
+            needs_running_app=False,
+            target_scope="Folder or image",
         ),
         ToolSpec(
             name="gitleaks",
@@ -104,7 +110,9 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("version",),
             min_version="8.19",
             max_version="9",
-            purpose="Hard-coded secrets & credentials (working tree & git history)",
+            purpose="Hard-coded secrets & credentials in working tree & git history",
+            needs_running_app=False,
+            target_scope="Folder & git history",
         ),
         ToolSpec(
             name="osv",
@@ -115,6 +123,8 @@ TOOLS: dict[str, ToolSpec] = {
             min_version="2.0",
             max_version="3",
             purpose="Package vulnerabilities, malicious packages & deprecated dependencies",
+            needs_running_app=False,
+            target_scope="Folder lockfiles",
         ),
         ToolSpec(
             name="nuclei",
@@ -124,14 +134,18 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("-version",),
             min_version="3.0",
             max_version="4",
-            purpose="Live URL CVE templates, exposed files/panels & deep open-redirect probes",
+            purpose="CVE templates, exposed files/panels & deep open-redirect probes",
+            needs_running_app=True,
+            target_scope="Live URL",
         ),
         ToolSpec(
             name="zap",
             binaries=("zap.sh", "zap.bat", "zaproxy"),
             docker_image="zaproxy/zap-stable",
             install_hint="https://www.zaproxy.org/download/",
-            purpose="OWASP ZAP passive baseline & deep active web crawling/attack scan",
+            purpose="OWASP ZAP passive baseline & deep active crawling/attack scan",
+            needs_running_app=True,
+            target_scope="Live URL",
         ),
         ToolSpec(
             name="sqlmap",
@@ -141,7 +155,9 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("--version",),
             min_version="1.7",
             max_version="2",
-            purpose="Deep SQL injection probing on URL parameters & forms (gated)",
+            purpose="SQL injection probing on URL parameters & forms (gated)",
+            needs_running_app=True,
+            target_scope="Live URL (deep)",
         ),
     )
 }

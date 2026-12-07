@@ -3,28 +3,30 @@
   {% set elapsed = ((job.finished_at or now) - job.started_at).total_seconds() %}
   {% if job.state.value == "running" %}
     <div class="progress-head">
-      <h2>{% if job.cancel_requested %}Cancelling…{% else %}Running…{% endif %} <span class="muted">{{ "%.0f"|format(elapsed) }} s</span></h2>
+      <h2>{% if job.cancel_requested %}Cancelling…{% else %}Running…{% endif %} <span class="muted">{{ elapsed|duration }}</span></h2>
       {{ ui.status_pill("running") }}
-      {% if not job.cancel_requested %}
-      <form class="inline-form" method="post" action="/jobs/{{ job.id }}/cancel">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        {{ ui.button("Cancel scan", kind="danger", type="submit", size="sm") }}
-      </form>
-      {% else %}
-      <span class="muted">Stopping after running checks finish…</span>
+      {% if not job.is_task %}
+        {% if not job.cancel_requested %}
+        <form class="inline-form" method="post" action="/jobs/{{ job.id }}/cancel">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {{ ui.button("Cancel scan", kind="danger", type="submit", size="sm") }}
+        </form>
+        {% else %}
+        <span class="muted">Stopping after running checks finish…</span>
+        {% endif %}
       {% endif %}
     </div>
     {% if job.planned %}
     <p>
       <progress max="{{ job.planned|length }}" value="{{ job.done|length }}"></progress>
-      <span class="muted">{{ job.done|length }} of {{ job.planned|length }} checks finished</span>
+      <span class="muted">{{ job.done|length }} of {{ job.planned|length }} {{ "tasks" if job.is_task else "checks" }} finished</span>
     </p>
     {% else %}
-    <p class="muted">Planning which checks to run…</p>
+    <p class="muted">{% if job.is_task %}Starting tool task…{% else %}Planning which checks to run…{% endif %}</p>
     {% endif %}
   {% elif job.state.value == "done" %}
     <div class="progress-head">
-      <h2>Done in {{ "%.0f"|format(elapsed) }} s</h2>
+      <h2>Done in {{ elapsed|duration }}</h2>
       {{ ui.status_pill("done") }}
     </div>
     {% if job.scan_id %}
@@ -34,19 +36,23 @@
     {% endif %}
   {% elif job.state.value == "cancelled" %}
     <div class="progress-head">
-      <h2>Scan cancelled after {{ "%.0f"|format(elapsed) }} s</h2>
+      <h2>Scan cancelled after {{ elapsed|duration }}</h2>
       {{ ui.status_pill("cancelled") }}
     </div>
     {{ ui.alert("notice", "This scan was cancelled. Partial results were not saved.") }}
     <p>{{ ui.button("Start another scan", kind="primary", href="/scan") }} {{ ui.button("Back to history", kind="secondary", href="/") }}</p>
   {% else %}
     <div class="progress-head">
-      <h2>The scan failed</h2>
+      <h2>{% if job.is_task %}Tool task failed{% else %}The scan failed{% endif %}</h2>
       {{ ui.status_pill("failed") }}
     </div>
     {{ ui.alert("error", job.error) }}
+    {% if job.is_task %}
+    <p>{{ ui.button("Back to Tools", kind="secondary", href=job.redirect_to or "/tools") }}</p>
+    {% else %}
     <p>{{ ui.button("Back to history", kind="secondary", href="/") }}</p>
+    {% endif %}
   {% endif %}
 
-  {{ ui.progress_list(job.done, running=job.running_units if job.state.value == "running" else (), skipped=job.skipped) }}
+  {{ ui.progress_list(job.done, running=job.running_units if job.state.value == "running" else (), skipped=job.skipped, item_label="Task" if job.is_task else "Check") }}
 </div>

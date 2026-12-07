@@ -41,7 +41,16 @@ def _client(tmp_path: Path, units: object) -> TestClient:
 
 def test_new_scan_page_renders_tabs_formats_and_ownership(tmp_path: Path) -> None:
     text = _client(tmp_path, list).get("/scan").text
-    for label in ("Folder", "URL", "Image", "I own this target", "ADR-006", "Advanced"):
+    for label in (
+        "Folder",
+        "URL",
+        "Image",
+        "I own this target",
+        "ADR-006",
+        "Advanced",
+        "no running app needed",
+        "app or site must be reachable",
+    ):
         assert label in text
     for fmt in ("html", "json", "sarif", "markdown", "badge"):
         assert f'value="{fmt}"' in text

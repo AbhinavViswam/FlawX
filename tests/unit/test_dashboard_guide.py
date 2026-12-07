@@ -31,6 +31,16 @@ def test_guide_page_renders_every_section(tmp_path: Path) -> None:
     for anchor in anchors:
         assert f'id="{anchor}"' in html
     assert "default-src 'self'" in resp.headers["content-security-policy"]
+    for marker in (
+        "Needs running app?",
+        "How it runs",
+        "local executable",
+        "Docker container",
+        "Folder scans do not need your app running",
+        "Rescan",
+        "url.owned_domains",
+    ):
+        assert marker in html
 
 
 def test_guide_page_links_only_to_existing_pages(tmp_path: Path) -> None:

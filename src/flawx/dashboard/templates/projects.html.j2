@@ -35,7 +35,14 @@
     <p class="muted">Scan again to build a trend chart.</p>
     {% endif %}
     <div class="form-actions">
-      {{ ui.button("Open project", kind="primary", size="sm", href="/projects/detail?path=" ~ (p.path|urlencode)) }}
+      <form class="inline-form" method="post" action="/scans/new">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="origin_form" value="quick">
+        <input type="hidden" name="path" value="{{ p.path }}">
+        <input type="hidden" name="profile" value="{{ p.latest.profile.value }}">
+        {{ ui.button("Rescan", kind="primary", type="submit", size="sm") }}
+      </form>
+      {{ ui.button("Open project", kind="secondary", size="sm", href="/projects/detail?path=" ~ (p.path|urlencode)) }}
       {{ ui.button("Settings", kind="secondary", size="sm", href="/settings?path=" ~ (p.path|urlencode)) }}
     </div>
   </section>

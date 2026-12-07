@@ -80,6 +80,14 @@ def test_doctor_and_tools_page_share_same_detection(
     )
     page = client.get("/tools").text
     plain_page = html.unescape(page)
+    for marker in (
+        "Needs running app?",
+        "How it runs",
+        "Local executable (.exe / CLI)",
+        "(app must run)",
+        "Not installed",
+    ):
+        assert marker in plain_page
     for spec in TOOLS.values():
         assert spec.name in page
         assert spec.purpose and spec.purpose in plain_page
@@ -147,7 +155,27 @@ def test_tools_page_shows_docker_daemon_down_warning(
         create_app(db_path=tmp_path / "flawx.db", token=TOKEN, tools_resolver=lambda: resolver),
         base_url=f"http://{HOST}",
     )
-    html = client.get("/tools").text
-    assert "daemon down" in html
-    assert "Docker isn&#39;t running" in html or "Docker isn't running" in html
-    assert "docker" in html
+    page = client.get("/tools").text
+    assert "daemon down" in page
+    assert "Docker isn&#39;t running" in page or "Docker isn't running" in page
+    assert "docker" in page
+
+
+def test_tools_page_shows_repull_when_zap_image_is_pulled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FLAWX_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(
+        "flawx.core.tools_status.run_command",
+        lambda argv, **_kw: ProcessResult(
+            argv=list(argv), returncode=0, stdout="", stderr="", duration_s=0.01
+        ),
+    )
+    resolver = _fake_resolver(docker="/usr/bin/docker")
+    client = TestClient(
+        create_app(db_path=tmp_path / "flawx.db", token=TOKEN, tools_resolver=lambda: resolver),
+        base_url=f"http://{HOST}",
+    )
+    page = client.get("/tools").text
+    assert "pulled locally" in page
+    assert "Re-pull ZAP image" in page

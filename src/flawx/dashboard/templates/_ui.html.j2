@@ -172,7 +172,7 @@
 </div>
 {% endmacro %}
 
-{% macro scans_table(scans, severities) %}
+{% macro scans_table(scans, severities, csrf_token=None, rescan_roots=None) %}
 <div class="table-wrap">
   <table class="scans">
     <thead>
@@ -184,7 +184,7 @@
         <td>{{ grade_badge(s.grade) }}</td>
         <td class="nowrap">{{ s.started_at.strftime("%Y-%m-%d %H:%M") }}</td>
         <td class="targets">
-          {% for t in s.targets %}<a href="/?target={{ t|urlencode }}" title="History of this project"><code>{{ t }}</code></a>{% if not loop.last %}<br>{% endif %}{% endfor %}
+          {% for t in s.targets %}<a href="/?target={{ t|urlencode }}" title="Show project history &amp; trend chart"><code>{{ t }}</code></a>{% if not loop.last %}<br>{% endif %}{% endfor %}
         </td>
         <td>{{ s.profile.value }}</td>
         <td>
@@ -193,7 +193,16 @@
         </td>
         <td class="nowrap">
           {{ button("Open", kind="primary", size="sm", href="/scans/" ~ (s.id|urlencode)) }}
-          <a class="button secondary sm" href="/scans/{{ s.id|urlencode }}/report">Report</a>
+          {{ button("Report", kind="secondary", size="sm", href="/scans/" ~ (s.id|urlencode) ~ "/report") }}
+          {% if csrf_token and rescan_roots and s.id in rescan_roots %}
+          <form class="inline-form" method="post" action="/scans/new">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="origin_form" value="quick">
+            <input type="hidden" name="path" value="{{ rescan_roots[s.id] }}">
+            <input type="hidden" name="profile" value="{{ s.profile.value }}">
+            {{ button("Rescan", kind="secondary", type="submit", size="sm") }}
+          </form>
+          {% endif %}
         </td>
       </tr>
     {% endfor %}
@@ -202,16 +211,16 @@
 </div>
 {% endmacro %}
 
-{% macro progress_list(done, running=(), skipped=(), empty_text="No units were run.") %}
+{% macro progress_list(done, running=(), skipped=(), empty_text="No units were run.", item_label="Check") %}
 <div class="table-wrap">
   <table class="findings">
-    <thead><tr><th>Check</th><th>Status</th><th>Time</th><th>Note</th></tr></thead>
+    <thead><tr><th>{{ item_label }}</th><th>Status</th><th>Time</th><th>Note</th></tr></thead>
     <tbody>
     {% for e in done %}
       <tr>
         <td>{{ e.unit }}</td>
         <td>{{ status_pill(e.status) }}</td>
-        <td class="nowrap">{{ "%.1f"|format(e.duration_s) }} s</td>
+        <td class="nowrap">{{ e.duration_s|duration(decimals=True) }}</td>
         <td>{{ e.note }}</td>
       </tr>
     {% endfor %}

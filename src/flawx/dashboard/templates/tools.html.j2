@@ -82,7 +82,7 @@
 {% call ui.table_wrap() %}
 <table class="findings">
   <thead>
-    <tr><th>Tool &amp; checks</th><th>Mode</th><th>Version</th><th>Supported</th><th>Path / Image</th><th>Install / Action</th></tr>
+    <tr><th>Tool &amp; checks</th><th>Needs running app?</th><th>How it runs</th><th>Version</th><th>Location / Image</th><th>Install / Action</th></tr>
   </thead>
   <tbody>
   {% for row in status.tools %}
@@ -92,17 +92,31 @@
         {% if row.purpose %}<div class="muted tool-purpose">{{ row.purpose }}</div>{% endif %}
       </td>
       <td>
-        {% if row.mode.value == "binary" %}
-          <span class="pill pill-done">binary</span>
-        {% elif row.mode.value == "docker" %}
-          <span class="pill pill-new">docker</span>
+        {% if row.needs_running_app %}
+          <span class="pill pill-new">Yes</span>
+          <div class="muted tool-purpose">{{ row.target_scope }} (app must run)</div>
         {% else %}
-          <span class="pill pill-failed">missing</span>
+          <span class="pill pill-done">No</span>
+          <div class="muted tool-purpose">{{ row.target_scope }}</div>
         {% endif %}
       </td>
-      <td class="mono">{{ row.version or ("-" if row.mode.value != "binary" else "?") }}</td>
-      <td class="mono">{{ row.supported }}</td>
-      <td><code>{{ row.details }}</code></td>
+      <td>
+        {% if row.mode.value == "binary" %}
+          <span class="pill pill-done">binary</span>
+          <div class="muted tool-purpose">Local executable (.exe / CLI)</div>
+        {% elif row.mode.value == "docker" %}
+          <span class="pill pill-new">docker</span>
+          <div class="muted tool-purpose">Docker container</div>
+        {% else %}
+          <span class="pill pill-failed">missing</span>
+          <div class="muted tool-purpose">Not installed</div>
+        {% endif %}
+      </td>
+      <td class="mono">
+        <div>{{ row.version or ("-" if row.mode.value != "binary" else "?") }}</div>
+        {% if row.supported != "-" %}<div class="muted tool-purpose">needs {{ row.supported }}</div>{% endif %}
+      </td>
+      <td><code>{{ row.details }}{% if row.name == "zap" and row.mode.value == "docker" and status.zap_image_present %} (pulled locally){% endif %}</code></td>
       <td class="nowrap">
         {% if row.name in installable %}
           <form class="inline-form" method="post" action="/tools/{{ row.name }}/install">
@@ -113,7 +127,7 @@
         {% elif row.name == "zap" and status.docker.installed %}
           <form class="inline-form" method="post" action="/tools/zap/install">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            {{ ui.button("Pull ZAP image", kind="secondary", type="submit", size="sm") }}
+            {{ ui.button("Re-pull ZAP image" if status.zap_image_present else "Pull ZAP image", kind="secondary", type="submit", size="sm") }}
           </form>
         {% elif row.install_hint.startswith("https://") %}
           <a href="{{ row.install_hint }}" rel="noopener noreferrer">{{ row.install_hint }}</a>

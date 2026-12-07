@@ -21,6 +21,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 
 from flawx.core.scoring import risk_score, sort_findings
 from flawx.models import CoverageStatus, Finding, Location, LocationKind, Scan, Severity
+from flawx.report.duration import format_duration
 
 CSP = (
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
@@ -47,6 +48,7 @@ _env = Environment(
     lstrip_blocks=True,
     keep_trailing_newline=True,
 )
+_env.filters["duration"] = format_duration
 
 
 def format_location(location: Location) -> str:

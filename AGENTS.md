@@ -16,6 +16,7 @@ The first target stack is **JavaScript/TypeScript** (Node, Express, Next.js, Rea
 Read before coding: `docs/PLAN.md` (what and why), `docs/ARCHITECTURE.md` (how),
 `docs/FINDING_SCHEMA.md` (the core contract), `docs/CHECKS.md` (the check catalogue).
 UI work (milestone M7, FX-084..FX-093): read `docs/UI_PLAN.md` first.
+To **use** FlawX (run scans, read reports) rather than develop it, read `docs/AGENT_USAGE.md`.
 
 ## 2. Session protocol (mandatory)
 

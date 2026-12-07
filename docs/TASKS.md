@@ -128,3 +128,4 @@ shared files can be done in parallel by different agents.
 | FX-093 | Resource budget tests (lazy imports, idle threads, asset size) + README/ARCHITECTURE docs ([§FX-093](UI_PLAN.md#fx-093-resource-budget-checks-and-docs)) | FX-084..FX-092 | done (Gemini 2026-12-06) |
 | FX-094 | In-app "How to use" guide page (`/guide`, sidebar link) mirroring `docs/USER_GUIDE.md` | FX-093 | done (Claude 2026-12-06) |
 | FX-095 | Folder picker: "Browse…" next to project-folder fields (server-side folder listing, names only, no upload; ADR-026) | FX-094 | done (Claude 2026-12-07) |
+| FX-096 | Human-readable durations (`45 s`, `1 min 5 s`, `1 h 2 min 5 s`) in the live scan timer, scan page, HTML report and CLI | FX-095 | done (Claude 2026-12-07) |

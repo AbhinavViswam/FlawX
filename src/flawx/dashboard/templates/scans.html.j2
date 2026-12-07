@@ -9,7 +9,7 @@
 </div>
 
 {% if scans %}
-  {{ ui.scans_table(scans, severities) }}
+  {{ ui.scans_table(scans, severities, csrf_token=csrf_token, rescan_roots=rescan_roots) }}
 {% else %}
   {{ ui.empty_state("No scans yet", "Start a scan from the Dashboard or run flawx scan in a terminal.", action_href="/", action_label="Go to Dashboard") }}
 {% endif %}

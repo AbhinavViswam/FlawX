@@ -64,7 +64,7 @@
   </div>
 </section>
 
-{% if project_chips|length > 1 or target %}
+{% if project_chips %}
 <nav class="chip-row" aria-label="Filter by project">
   <span class="kpi-label">Projects:</span>
   <a class="chip{% if not target %} is-active{% endif %}" href="/">All ({{ project_count }})</a>
@@ -86,7 +86,7 @@
   <h2>Recent scans</h2>
   <a class="button secondary sm" href="/scans">View all scans ({{ total_scans }})</a>
 </div>
-{{ ui.scans_table(scans, severities) }}
+{{ ui.scans_table(scans, severities, csrf_token=csrf_token, rescan_roots=rescan_roots) }}
 {% else %}
 {% call ui.empty_state("No scans yet") %}
   <p>Enter a project folder above and press <b>Run scan</b>, or run <code>flawx scan C:\path\to\project</code> in a terminal.</p>

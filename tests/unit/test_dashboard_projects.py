@@ -161,3 +161,31 @@ def test_project_baseline_update_and_fix_patch_parity(tmp_path: Path) -> None:
     assert dl.headers["content-disposition"] == 'attachment; filename="flawx-fix.patch"'
     assert dl.text == cli_patch
     assert app_js.read_text(encoding="utf-8") == original_code
+
+
+def test_rescan_button_on_scan_and_project_pages_and_prefill(tmp_path: Path) -> None:
+    project = tmp_path / "repo"
+    project.mkdir()
+    db = tmp_path / "flawx.db"
+    scan = _save_scan(db, project)
+    c = _client(db)
+
+    for url in (
+        "/",
+        "/scans",
+        f"/scans/{scan.id}",
+        "/projects",
+        f"/projects/detail?path={project.resolve()}",
+    ):
+        html = c.get(url).text
+        assert 'action="/scans/new"' in html
+        assert str(project.resolve()) in html
+        assert ">Rescan<" in html
+
+    home_html = c.get("/").text
+    assert "Projects:" in home_html
+    assert "Show project history" in home_html
+
+    prefill = c.get("/scan", params={"path": str(project), "profile": "deep"}).text
+    assert str(project) in prefill
+    assert 'value="deep" selected' in prefill

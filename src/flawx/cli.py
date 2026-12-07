@@ -31,6 +31,7 @@ from flawx.core.pipeline import (
 from flawx.core.tools_status import check_tools_status
 from flawx.log import setup_logging
 from flawx.models import CoverageStatus, FindingStatus, Profile, Severity
+from flawx.report.duration import format_duration
 from flawx.report.html import format_location
 from flawx.runners.base import ToolMode
 from flawx.storage.db import StorageError, Store
@@ -264,7 +265,7 @@ def _print_summary(outcome: ScanOutcome, reports: dict[str, Path], *, saved: boo
         coverage.add_row(
             entry.unit,
             f"[{style}]{entry.status.value}[/{style}]",
-            f"{entry.duration_s:.1f}s",
+            format_duration(entry.duration_s, decimals=True),
             entry.note,
         )
     console.print(coverage)

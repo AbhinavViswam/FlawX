@@ -106,4 +106,18 @@
   {{ ui.button("Start scan", type="submit") }}
 </form>
 {% endcall %}
+
+{% call ui.card("What runs for each target") %}
+<dl class="meta-grid">
+  <dt>Folder (no running app needed)</dt>
+  <dd><code>opengrep</code> (SAST code rules), <code>gitleaks</code> (secrets), <code>trivy</code> (deps &amp; Dockerfiles), <code>osv</code> (package CVEs/malware), and native hygiene checks.</dd>
+  <dt>URL (app or site must be reachable)</dt>
+  <dd>
+    <strong>Passive</strong> (runs on any pasted <code>http://</code> or <code>https://</code> URL, local or public): headers/CSP, cookies, TLS/HTTPS, CORS, exposed files/maps/panels, client JS bundles, DNS/email, safe <code>nuclei</code>, <code>zap-baseline</code>.<br>
+    <strong>Active / deep (gated)</strong> (runs automatically on <code>localhost</code> / private IPs; public URLs require <em>I own this target</em> + <code>url.owned_domains</code> in <code>flawx.yml</code>): <code>zap-active</code>, <code>nuclei-intrusive</code>, <code>access-control</code> (IDOR/JWT), <code>sqlmap</code>.
+  </dd>
+  <dt>Image (no running container needed)</dt>
+  <dd><code>trivy-image</code> scans a local Docker/Podman image already built or pulled on this machine.</dd>
+</dl>
+{% endcall %}
 {% endblock %}

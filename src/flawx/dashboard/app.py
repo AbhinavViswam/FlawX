@@ -41,6 +41,7 @@ from flawx.dashboard.trend import build_trend
 from flawx.dashboard.watcher import WatchManager
 from flawx.models import Finding, Profile, Scan, Severity
 from flawx.report.badge import badge_value
+from flawx.report.duration import format_duration
 from flawx.report.html import CSP as REPORT_CSP
 from flawx.report.html import format_location, is_safe_link, render_html
 from flawx.storage.db import Store, default_db_path
@@ -88,6 +89,7 @@ _templates = Environment(
     trim_blocks=True,
     lstrip_blocks=True,
 )
+_templates.filters["duration"] = format_duration
 
 NextFn = Callable[[Request], Awaitable[Response]]
 
@@ -225,9 +227,11 @@ def create_app(
                 "wizard_manifest": MANIFEST,
                 "wizard_docker_url": "https://www.docker.com/products/docker-desktop/",
             }
+        rescan_roots = _rescan_roots(recent)
         response = render(
             "index.html.j2",
             scans=recent,
+            rescan_roots=rescan_roots,
             total_scans=len(history),
             latest=latest,
             latest_serious=latest_serious,
@@ -262,6 +266,7 @@ def create_app(
         return render(
             "scans.html.j2",
             scans=history,
+            rescan_roots=_rescan_roots(history),
             target=target,
             severities=list(Severity),
             active_nav="scans",
@@ -306,8 +311,9 @@ def create_app(
         return response
 
     @app.get("/scan", response_class=HTMLResponse)
-    def new_scan() -> HTMLResponse:
-        return new_scan_page()
+    def new_scan(path: str = "", profile: str = "") -> HTMLResponse:
+        valid_profile = profile if profile in {p.value for p in Profile} else ""
+        return new_scan_page(form_path=path, form_profile=valid_profile)
 
     @app.post("/scans/new", response_class=HTMLResponse)
     async def start_scan(request: Request) -> Response:
@@ -368,11 +374,12 @@ def create_app(
 
     @app.get("/jobs/{job_id}", response_class=HTMLResponse)
     def job_page(job_id: str) -> HTMLResponse:
+        job = job_or_404(job_id)
         return render(
             "job.html.j2",
-            job=job_or_404(job_id),
+            job=job,
             now=datetime.now(UTC),
-            active_nav="scans",
+            active_nav="tools" if job.is_task else "scans",
         )
 
     @app.post("/jobs/{job_id}/cancel", response_class=HTMLResponse)
@@ -434,6 +441,7 @@ def create_app(
             *([("q", selected.query)] if selected.query else []),
         ]
         filter_qs = urlencode(filter_params)
+        rescan_root = project_root_of(scan)
         return render(
             "scan.html.j2",
             scan=scan,
@@ -445,6 +453,7 @@ def create_app(
             sev_bar=_severity_bar(scan),
             badge_markdown=f"![FlawX: {badge_value(scan)}](flawx-badge.svg)",
             download_formats=_DOWNLOAD_LABELS,
+            rescan_root=str(rescan_root) if rescan_root else None,
             total_matched=total_matched,
             page=current_page,
             total_pages=total_pages,
@@ -1134,6 +1143,23 @@ def create_app(
         return RedirectResponse("/projects", status_code=303)
 
     return app
+
+
+def _rescan_roots(scans: Sequence[object]) -> dict[str, str]:
+    checked: dict[str, str | None] = {}
+    out: dict[str, str] = {}
+    for summary in scans:
+        scan_id = getattr(summary, "id", "")
+        targets = getattr(summary, "targets", ())
+        for target in targets:
+            if target not in checked:
+                path = Path(target)
+                checked[target] = target if path.is_absolute() and path.is_dir() else None
+            resolved = checked[target]
+            if resolved is not None and scan_id:
+                out[scan_id] = resolved
+                break
+    return out
 
 
 def project_root_of(scan: Scan) -> Path | None:

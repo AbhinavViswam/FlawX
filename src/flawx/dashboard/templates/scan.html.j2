@@ -9,10 +9,19 @@
     <h1>{% for t in scan.targets %}<code>{{ t }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</h1>
     <div class="muted mono">
       {{ scan.started_at.strftime("%Y-%m-%d %H:%M") }} UTC · {{ scan.profile.value }} profile ·
-      {{ "%.1f"|format(duration_s) }} s · FlawX {{ scan.flawx_version }}
+      {{ duration_s|duration(decimals=True) }} · FlawX {{ scan.flawx_version }}
     </div>
     <div class="counts">
       {% for sev in severities %}{{ ui.severity_badge(sev, count=scan.summary.get(sev, 0)) }}{% endfor %}
+      {% if rescan_root %}
+      <form class="inline-form" method="post" action="/scans/new">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="origin_form" value="quick">
+        <input type="hidden" name="path" value="{{ rescan_root }}">
+        <input type="hidden" name="profile" value="{{ scan.profile.value }}">
+        {{ ui.button("Rescan", kind="primary", type="submit", size="sm") }}
+      </form>
+      {% endif %}
       {{ ui.button("Full report", kind="secondary", size="sm", href="/scans/" ~ (scan.id|urlencode) ~ "/report") }}
       <details class="menu-drop">
         <summary class="button secondary sm">Download</summary>

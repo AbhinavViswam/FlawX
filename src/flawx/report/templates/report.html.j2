@@ -64,7 +64,7 @@ footer { color:var(--muted); font-size:12px; margin:40px 0 8px; }
     </div>
     <div class="meta">
       Targets: {% for t in scan.targets %}<code>{{ t }}</code>{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}<br>
-      Profile: {{ scan.profile.value }} · Started {{ started }} · Took {{ "%.1f"|format(duration_s) }} s ·
+      Profile: {{ scan.profile.value }} · Started {{ started }} · Took {{ duration_s|duration(decimals=True) }} ·
       FlawX {{ scan.flawx_version }} · Scan <code>{{ scan.id }}</code>
     </div>
   </div>
@@ -115,7 +115,7 @@ footer { color:var(--muted); font-size:12px; margin:40px 0 8px; }
   <thead><tr><th>Unit</th><th>Status</th><th>Note</th><th>Time</th></tr></thead>
   <tbody>
   {% for c in coverage %}
-    <tr><td>{{ c.unit }}</td><td class="st-{{ c.status.value }}">{{ c.status.value }}</td><td>{{ c.note }}</td><td>{{ "%.1f"|format(c.duration_s) }} s</td></tr>
+    <tr><td>{{ c.unit }}</td><td class="st-{{ c.status.value }}">{{ c.status.value }}</td><td>{{ c.note }}</td><td>{{ c.duration_s|duration(decimals=True) }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

@@ -46,6 +46,8 @@ class ToolRow:
     install_hint: str
     resolved: ResolvedTool
     purpose: str = ""
+    needs_running_app: bool = False
+    target_scope: str = ""
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,7 @@ class ToolsStatus:
     nuclei_templates_path: Path
     trivy_db_present: bool
     trivy_cache_path: Path
+    zap_image_present: bool = False
 
     @property
     def missing_count(self) -> int:
@@ -113,6 +116,24 @@ def _trivy_db_status() -> tuple[bool, Path]:
     return False, candidates[0]
 
 
+def _zap_image_pulled(
+    docker: DockerStatus,
+    *,
+    check_daemon: bool = True,
+    run_fn: Callable[..., ProcessResult] | None = None,
+) -> bool:
+    if not (check_daemon and docker.installed and docker.daemon_running and docker.path):
+        return False
+    from flawx.tools_manifest import ZAP_IMAGE_REF
+
+    runner = run_fn or run_command
+    for ref in (ZAP_IMAGE_REF, TOOLS["zap"].docker_image or "zaproxy/zap-stable"):
+        proc = runner([docker.path, "image", "inspect", ref], timeout=DOCKER_INFO_TIMEOUT_S)
+        if proc.ok:
+            return True
+    return False
+
+
 def check_tools_status(
     resolver: ToolResolver | None = None,
     *,
@@ -145,10 +166,13 @@ def check_tools_status(
                 install_hint=spec.install_hint,
                 resolved=resolved,
                 purpose=spec.purpose,
+                needs_running_app=spec.needs_running_app,
+                target_scope=spec.target_scope,
             )
         )
     nuclei_ok, nuclei_path = _nuclei_templates_status()
     trivy_ok, trivy_path = _trivy_db_status()
+    zap_ok = _zap_image_pulled(docker, check_daemon=check_daemon, run_fn=run_fn)
     return ToolsStatus(
         checked_at=datetime.now(UTC),
         docker=docker,
@@ -157,4 +181,5 @@ def check_tools_status(
         nuclei_templates_path=nuclei_path,
         trivy_db_present=trivy_ok,
         trivy_cache_path=trivy_path,
+        zap_image_present=zap_ok,
     )

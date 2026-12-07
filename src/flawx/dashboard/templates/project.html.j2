@@ -9,6 +9,13 @@
     <div class="muted mono"><code>{{ project_root }}</code></div>
   </div>
   <div class="actions">
+    <form class="inline-form" method="post" action="/scans/new">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="origin_form" value="quick">
+      <input type="hidden" name="path" value="{{ project_root }}">
+      {% if latest_scan %}<input type="hidden" name="profile" value="{{ latest_scan.profile.value }}">{% endif %}
+      {{ ui.button("Rescan", kind="primary", type="submit", size="sm") }}
+    </form>
     {% if latest_scan %}{{ ui.button("Latest scan", kind="secondary", size="sm", href="/scans/" ~ (latest_scan.id|urlencode)) }}{% endif %}
     {{ ui.button("Settings", kind="secondary", size="sm", href="/settings?path=" ~ (project_root|urlencode)) }}
   </div>

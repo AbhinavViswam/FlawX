@@ -32,23 +32,29 @@
 
 {% call ui.card("1. Set up the scanners", extra_class="guide-step", id="tools") %}
 <ol>
-  <li>Open <a href="/tools">Tools</a>. The table shows each scanner as found or missing, with its version and how it was found.</li>
-  <li>For each missing tool click <strong>Download and install</strong>. The download is checked against a pinned SHA-256 checksum before it is unpacked into <code>~/.flawx/tools/</code>. Your PATH is not changed.</li>
-  <li>Click <strong>Re-check</strong>. The tool should now show as found.</li>
-  <li>The <strong>Docker Desktop</strong> card shows whether Docker is installed and running. FlawX never installs Docker; use <strong>Get Docker Desktop</strong> if you need it (only for ZAP and image scans).</li>
-  <li>Optional: <strong>ZAP image</strong>, <strong>Nuclei templates</strong> and <strong>Trivy DB</strong> download their data ahead of time.</li>
+  <li>Open <a href="/tools">Tools</a>. The table lists what each scanner checks, whether it <strong>Needs running app?</strong> (<code>No</code> for folder/image scanners <code>opengrep</code>, <code>trivy</code>, <code>gitleaks</code>, <code>osv</code>; <code>Yes</code> for live URL scanners <code>nuclei</code>, <code>zap</code>, <code>sqlmap</code>), and <strong>How it runs</strong>:
+    <ul>
+      <li><strong><code>binary</code></strong> — local executable (<code>.exe</code> / CLI) found on <code>PATH</code> or inside <code>~/.flawx/tools/</code> (fastest, no Docker needed).</li>
+      <li><strong><code>docker</code></strong> — runs inside a Docker container image when no local binary is installed (used for OWASP ZAP and container fallbacks).</li>
+      <li><strong><code>missing</code></strong> — not installed (and no Docker image available); those checks are skipped during scans.</li>
+    </ul>
+  </li>
+  <li>For any missing or Docker-only tool with an <strong>Install</strong> button, click <strong>Install</strong>. The download is verified against a pinned SHA-256 checksum before it is unpacked into <code>~/.flawx/tools/</code>. Your <code>PATH</code> is not changed. (<code>sqlmap</code> is optional and installed separately via <code>pip install sqlmap</code> for <code>deep</code> URL SQLi scans.)</li>
+  <li>Click <strong>Re-check</strong>. Installed tools now show <strong><code>binary</code></strong> with their detected version.</li>
+  <li>The <strong>Docker</strong> card shows whether Docker Desktop is installed and running. FlawX never installs Docker; use <strong>Get Docker Desktop</strong> if you need it (required for ZAP and container image scans).</li>
+  <li>Optional: <strong>Pull ZAP image</strong> (shows <code>(pulled locally)</code> once present), <strong>Update Nuclei templates</strong> and <strong>Update Trivy DB</strong> download their data ahead of time.</li>
 </ol>
-<p class="muted">Only one heavy job (a scan or an install) runs at a time. A "busy" message is expected if you start a second one.</p>
+<p class="muted">Only one heavy job (a scan or an install/update task) runs at a time. A "busy" message is expected if you start a second one.</p>
 {% endcall %}
 
 {% call ui.card("2. Your first scan: the demo app", extra_class="guide-step", id="first-scan") %}
-<p>FlawX ships a <strong>deliberately vulnerable</strong> demo app for testing. All of its secrets are fake.</p>
+<p>FlawX ships a <strong>deliberately vulnerable</strong> demo app for testing. All of its secrets are fake. <strong>Folder scans do not need your app running.</strong></p>
 <ol>
   <li>Go to <a href="/scan">New scan</a> → <strong>Folder</strong>, enter
     {% if demo_app_path %}<code>{{ demo_app_path }}</code>{% else %}the full path to <code>demo/vulnerable-express</code>{% endif %},
     choose profile <strong>quick</strong> and start the scan. Instead of typing a path you can click <strong>Browse…</strong>, open folders, then <strong>Use this folder</strong>.</li>
-  <li>A live progress page lists each scan unit (code, secrets, dependencies…) as it finishes.</li>
-  <li>When it's done you land on the result page. Expect a <strong>low grade (D or F)</strong> with findings such as SQL injection, command injection, a hardcoded AWS key, a committed <code>.env</code> and private key, and Dockerfile problems.</li>
+  <li>A live progress page lists each scan unit as it finishes. When you only scan a folder, URL and image checks (<code>web-passive</code>, <code>zap-*</code>, <code>nuclei*</code>, <code>access-control</code>, <code>sqlmap</code>, <code>trivy-image</code>) show <code>skipped</code> (<code>no url target</code> / <code>no image target</code>) — that is normal.</li>
+  <li>When it's done you land on the result page. Expect a <strong>low grade (D or F)</strong> with findings such as SQL injection, command injection, a hardcoded AWS key, a committed <code>.env</code> and private key, and Dockerfile problems. To run the same folder again later, click <strong>Rescan</strong> right on the Dashboard, Scans list, Scan page, or Project page.</li>
 </ol>
 {% endcall %}
 
@@ -81,12 +87,13 @@
 {% endcall %}
 
 {% call ui.card("6. Scan a running website", extra_class="guide-step", id="url") %}
+<p>Live URL checks (<code>web-passive</code>, <code>nuclei</code>, <code>zap</code>, <code>access-control</code>, <code>sqlmap</code>) require the app or website to be running and reachable.</p>
 <ol>
-  <li>Start the demo app in a terminal (needs Node): <code>cd demo/vulnerable-express</code>, <code>npm install --ignore-scripts</code>, <code>npm start</code>.</li>
-  <li>Go to <a href="/scan">New scan</a> → <strong>URL</strong>, enter <code>http://localhost:3000</code>, pick <strong>standard</strong> and start.</li>
-  <li>Expect missing security headers, permissive CORS, cookie flags, an exposed <code>/.env</code> and source maps, plus ZAP and Nuclei results if Docker and Nuclei are available.</li>
-  <li>Local addresses are always allowed. For any other site, active and intrusive tests are <strong>skipped</strong> unless you tick <strong>I own this target</strong>.</li>
-  <li>The <strong>deep</strong> profile adds access-control tests. Give two test users under <strong>Advanced</strong> as <code>Authorization: Bearer ${FLAWX_TOKEN}</code>; real tokens stay in environment variables.</li>
+  <li>Start the demo app in a terminal (needs Node): <code>cd demo/vulnerable-express</code>, <code>npm install --ignore-scripts</code>, <code>npm start</code>. Or paste any reachable <code>http://</code> or <code>https://</code> webpage URL.</li>
+  <li>Go to <a href="/scan">New scan</a> → <strong>URL</strong>, enter <code>http://localhost:3000</code> (or your URL), pick <strong>standard</strong> and start. You can also combine a Folder and URL in one scan.</li>
+  <li>Passive checks (headers, CSP, CORS, cookies, TLS, exposed <code>/.env</code> &amp; source maps, client JS bundles, safe Nuclei, ZAP baseline) run on any reachable URL.</li>
+  <li>Local addresses (<code>localhost</code>, <code>127.0.0.1</code>, private IPs) allow active tests automatically. On any public site, active and intrusive tests are <strong>skipped</strong> unless you both list its domain in <code>url.owned_domains</code> in <code>flawx.yml</code> and tick <strong>I own this target</strong>.</li>
+  <li>The <strong>deep</strong> profile adds active/intrusive checks (<code>zap-active</code>, <code>nuclei-intrusive</code>, <code>sqlmap</code>) and access-control tests. Give two test users under <strong>Advanced</strong> as <code>Authorization: Bearer ${FLAWX_TOKEN}</code>; real tokens stay in environment variables.</li>
 </ol>
 {% endcall %}
 
@@ -134,7 +141,8 @@
     <tr><td>"Busy" when starting a scan</td><td>Another scan or install is running; wait or <strong>Cancel</strong> it</td></tr>
     <tr><td>Port 7878 in use</td><td>Start with <code>flawx ui --port 8000</code></td></tr>
     <tr><td>Trivy is slow the first time</td><td>It downloads its database once; use <strong>Trivy DB</strong> on Tools beforehand</td></tr>
-    <tr><td>Active tests skipped on a public site</td><td>Expected. Tick <strong>I own this target</strong> only for sites you own</td></tr>
+    <tr><td>URL or image checks show <code>skipped</code></td><td>Expected on a folder-only scan (<code>no url target</code> / <code>no image target</code>). Add a URL or Image on <a href="/scan">New scan</a> to run them</td></tr>
+    <tr><td>Active tests skipped on a public site</td><td>Expected. Add the domain to <code>url.owned_domains</code> in <code>flawx.yml</code> and tick <strong>I own this target</strong> only for sites you own</td></tr>
   </tbody>
 </table>
 {% endcall %}

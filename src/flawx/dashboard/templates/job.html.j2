@@ -1,8 +1,13 @@
 {% extends "base.html.j2" %}
-{% block title %}FlawX: scanning {{ job.display_name }}{% endblock %}
+{% block title %}FlawX: {% if not job.is_task %}scanning {% endif %}{{ job.display_name }}{% endblock %}
 {% block head %}<noscript><meta http-equiv="refresh" content="2"></noscript>{% endblock %}
 {% block content %}
+{% if job.is_task %}
+<p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/tools">tools</a> / task {{ job.id[:8] }}</p>
+<h1>Running <code>{{ job.display_target }}</code></h1>
+{% else %}
 <p class="crumbs"><span class="crumb-prefix">flawx://</span><a href="/scans">scans</a> / job {{ job.id[:8] }}</p>
 <h1>Scanning <code>{{ job.display_target }}</code></h1>
+{% endif %}
 {% include "job_status.html.j2" %}
 {% endblock %}

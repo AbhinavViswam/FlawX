@@ -107,6 +107,10 @@ class ScanJob:
             )
 
     @property
+    def is_task(self) -> bool:
+        return self.redirect_to is not None
+
+    @property
     def running_units(self) -> list[str]:
         finished = {e.unit for e in self.done}
         return [label for label in self.planned if label not in finished]

@@ -241,7 +241,11 @@ def test_tools_page_no_network_until_post_and_busy_while_scanning(
     monkeypatch.setattr(
         "flawx.core.tools_status.run_command",
         lambda argv, **_kw: ProcessResult(
-            argv=list(argv), returncode=0, stdout="", stderr="", duration_s=0.01
+            argv=list(argv),
+            returncode=0 if list(argv)[:2] == ["/usr/bin/docker", "info"] else 1,
+            stdout="",
+            stderr="",
+            duration_s=0.01,
         ),
     )
 
@@ -334,9 +338,47 @@ def test_tools_install_zap_and_updates_run_expected_commands(
         assert resp.status_code == 303
         job_id = resp.headers["location"].rsplit("/", 1)[1]
         _wait_job(app.state.scans, job_id)
+        job_html = c.get(f"/jobs/{job_id}").text
+        assert "Running" in job_html
+        assert ">tools<" in job_html
+        assert "Scanning" not in job_html
+        assert "Cancel scan" not in job_html
         status = c.get(f"/jobs/{job_id}/status")
         assert status.headers["hx-redirect"] == "/tools"
 
     assert ["/bin/docker", "pull", ZAP_IMAGE_REF] in commands
     assert ["/bin/nuclei", "-update-templates"] in commands
     assert any(cmd[:3] == ["/bin/trivy", "image", "--download-db-only"] for cmd in commands)
+
+
+def test_tool_install_job_page_while_running_shows_task_labels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow_pull(_resolver: ToolResolver) -> str:
+        started.set()
+        assert release.wait(5)
+        return ZAP_IMAGE_REF
+
+    monkeypatch.setattr("flawx.core.installer.pull_zap_image", slow_pull)
+    app = create_app(db_path=tmp_path / "flawx.db", token=TOKEN)
+    c = TestClient(app, base_url=f"http://{HOST}")
+    resp = c.post(
+        "/tools/zap/install", content=f"csrf_token={TOKEN}", headers=FORM, follow_redirects=False
+    )
+    assert resp.status_code == 303
+    job_id = resp.headers["location"].rsplit("/", 1)[1]
+    assert started.wait(5)
+    try:
+        html = c.get(f"/jobs/{job_id}").text
+        assert "Running tool task:" in html
+        assert "0 of 1 tasks finished" in html
+        assert "<th>Task</th>" in html
+        assert "Scanning" not in html
+        assert "A scan is running" not in html
+        assert "Cancel scan" not in html
+    finally:
+        release.set()
+    _wait_job(app.state.scans, job_id)

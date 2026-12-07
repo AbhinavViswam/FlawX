@@ -89,6 +89,9 @@ flawx ui                     # opens http://127.0.0.1:7878 in your browser; Ctrl
 flawx ui --port 8000 --no-browser
 ```
 
+**AI agents** (Claude, Codex, Gemini…) that should run scans and read the reports: see
+[docs/AGENT_USAGE.md](docs/AGENT_USAGE.md).
+
 **New here?** Open **How to use** in the dashboard sidebar, or read [docs/USER_GUIDE.md](docs/USER_GUIDE.md), for a step-by-step walkthrough:
 install, set up the tools, scan the bundled demo app, triage findings, download reports, and
 try every page.
