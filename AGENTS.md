@@ -11,7 +11,9 @@ sqlmap) plus FlawX's own checks. It turns their output into **one normalized `Fi
 format**, deduplicates and scores the results, and shows them as a CLI summary, an HTML report,
 SARIF/JSON, and a **local web dashboard**. Results never leave the user's machine.
 
-The first target stack is **JavaScript/TypeScript** (Node, Express, Next.js, React). Other languages come later.
+Code rules (SAST) cover **JavaScript/TypeScript** (Node, Express, Fastify, Koa, NestJS, Next.js, React) and **Python**
+(Django, Flask, FastAPI, aiohttp, Tornado); more languages are planned (TASKS.md M8, ADR-027). Dependency,
+secret, container and URL checks already work for any language.
 
 Read before coding: `docs/PLAN.md` (what and why), `docs/ARCHITECTURE.md` (how),
 `docs/FINDING_SCHEMA.md` (the core contract), `docs/CHECKS.md` (the check catalogue).
@@ -111,6 +113,7 @@ pytest -m integration        # optional: needs real tools/Docker
 
 # Opengrep rule pack (needs opengrep on PATH, see rule 10)
 opengrep test --config rules/opengrep/javascript rules/opengrep/tests
+opengrep test --config rules/opengrep/python rules/opengrep/tests
 # NEVER use `opengrep --validate`, `--config auto` or registry/URL configs: they contact the Semgrep Registry.
 
 # run
@@ -142,7 +145,8 @@ src/flawx/
 rules/opengrep/     FlawX's own Opengrep rules + rule tests
 rules/nuclei/       FlawX's own Nuclei templates
 tests/              unit/, integration/, fixtures/<tool>/
-demo/vulnerable-express/   deliberately vulnerable app used for end-to-end tests
+demo/vulnerable-express/   deliberately vulnerable JS app used for end-to-end tests
+demo/vulnerable-flask/     deliberately vulnerable Python app (FX-099, tests/unit/test_demo_flask.py)
 ```
 
 ## 6. Conventions
@@ -155,7 +159,11 @@ demo/vulnerable-express/   deliberately vulnerable app used for end-to-end tests
   `cwe`, `owasp`, a `remediation` and a severity.
 - Every Opengrep rule needs metadata (`cwe`, `owasp`, `confidence`, `flawx-check-id`,
   `flawx-profile` (Q/S/D, same as its CHECKS.md row; quick scans run only Q rules), `remediation`; optional: `references`, `flawx-category`, `flawx-severity`, see
-  `parsers/opengrep.py`) and a test file in `rules/opengrep/tests/` with `// ruleid:` and `// ok:` annotations.
+  `parsers/opengrep.py`) and a test file in `rules/opengrep/tests/` with `ruleid:` and `ok:` annotations
+  (`// ruleid:` in JS/TS, `# ruleid:` in Python). One folder per language under `rules/opengrep/`
+  (`javascript/`, `python/`), registered in `LANGUAGE_PACKS` in `tests/unit/test_rules_opengrep.py`;
+  check IDs use the language prefix (`FX-JS-`/`FX-NX-`, `FX-PY-`). Opengrep's `metavariable-regex`
+  is anchored at the start (`re.match`): write `^.*token` to find `token` anywhere in a name.
   Rules in the `secrets` category must capture the secret value as `$SECRET`, so the parser
   masks exactly that value (otherwise every string literal of 8+ chars on the line is masked).
 - When you implement a check, update its status in `docs/CHECKS.md`.

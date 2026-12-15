@@ -65,3 +65,18 @@ router.post("/safe", async (req, res) => {
   const opts = Object.assign({}, req.body);
   res.json({ user, params, proto, opts });
 });
+
+// --- Koa and NestJS (FX-110) ---
+router.post("/koa-users", async (ctx) => {
+  // ruleid: fx-js-044-mass-assignment
+  ctx.body = await User.create(ctx.request.body);
+});
+
+async function nestBootstrap(app) {
+  // ruleid: fx-js-044-mass-assignment
+  app.useGlobalPipes(new ValidationPipe());
+  // ruleid: fx-js-044-mass-assignment
+  app.useGlobalPipes(new ValidationPipe({ transform: true }));
+  // ok: fx-js-044-mass-assignment
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }));
+}

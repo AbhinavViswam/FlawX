@@ -1,0 +1,5 @@
+# FlawX demo: `flask` is unpinned on purpose (FX-DEP-004). Do not copy this file.
+flask>=3.0
+flask-cors==5.0.0
+requests==2.32.3
+pyjwt==2.10.1

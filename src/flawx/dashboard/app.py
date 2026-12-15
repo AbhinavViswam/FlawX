@@ -94,15 +94,24 @@ _templates.filters["duration"] = format_duration
 NextFn = Callable[[Request], Awaitable[Response]]
 
 
-def _find_demo_app() -> str | None:
+# Bundled deliberately vulnerable demo apps (folder name, label), one per supported language.
+DEMO_APPS: tuple[tuple[str, str], ...] = (
+    ("vulnerable-express", "Express demo (JavaScript)"),
+    ("vulnerable-flask", "Flask demo (Python)"),
+)
+
+
+def _find_demo_apps() -> list[dict[str, str]]:
+    """Demo apps found next to the source tree or in the working directory (FX-105)."""
     repo_root = Path(__file__).resolve().parents[3]
-    for candidate in (
-        repo_root / "demo" / "vulnerable-express",
-        Path.cwd() / "demo" / "vulnerable-express",
-    ):
-        if candidate.is_dir():
-            return str(candidate)
-    return None
+    found: list[dict[str, str]] = []
+    for folder, label in DEMO_APPS:
+        for base in (repo_root, Path.cwd()):
+            candidate = base / "demo" / folder
+            if candidate.is_dir():
+                found.append({"folder": folder, "label": label, "path": str(candidate)})
+                break
+    return found
 
 
 def local_hosts(port: int) -> frozenset[str]:
@@ -221,7 +230,7 @@ def create_app(
             from flawx.tools_manifest import MANIFEST
 
             wizard_context = {
-                "demo_app_path": _find_demo_app(),
+                "demo_apps": _find_demo_apps(),
                 "wizard_tools": app.state.tools_status,
                 "wizard_installable": frozenset(MANIFEST),
                 "wizard_manifest": MANIFEST,
@@ -645,7 +654,7 @@ def create_app(
 
     @app.get("/guide", response_class=HTMLResponse)
     def guide_page() -> HTMLResponse:
-        return render("guide.html.j2", demo_app_path=_find_demo_app(), active_nav="guide")
+        return render("guide.html.j2", demo_apps=_find_demo_apps(), active_nav="guide")
 
     @app.get("/tools", response_class=HTMLResponse)
     def tools_page() -> HTMLResponse:

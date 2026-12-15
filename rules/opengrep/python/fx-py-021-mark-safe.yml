@@ -1,0 +1,31 @@
+rules:
+  - id: fx-py-021-mark-safe
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Non-constant text is marked as safe HTML (`mark_safe` / `Markup`), which switches off
+      template escaping for it. If it contains user data, attackers can inject scripts
+      (cross-site scripting).
+    patterns:
+      - pattern-either:
+          - pattern: django.utils.safestring.mark_safe($X)
+          - pattern: django.utils.html.mark_safe($X)
+          - pattern: markupsafe.Markup($X)
+          - pattern: flask.Markup($X)
+          - pattern: jinja2.Markup($X)
+      - pattern-not: $F("...")
+      - pattern-not: $O.$F("...")
+    metadata:
+      flawx-check-id: FX-PY-021
+      flawx-profile: Q
+      flawx-category: xss
+      flawx-severity: high
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Let the template escape values. To build HTML with data, use
+        `django.utils.html.format_html("<b>{}</b>", value)` or `Markup("<b>{}</b>").format(value)`,
+        which escape each value, instead of formatting first and marking the result safe.
+      references:
+        - https://docs.djangoproject.com/en/stable/ref/utils/#django.utils.html.format_html

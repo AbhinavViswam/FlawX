@@ -1,0 +1,21 @@
+rules:
+  - id: fx-py-042-allowed-hosts-wildcard
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Django `ALLOWED_HOSTS` accepts any Host header (`*`). Attackers can poison password-reset
+      links and caches with their own domain (Host header injection).
+    pattern: ALLOWED_HOSTS = [..., "*", ...]
+    metadata:
+      flawx-check-id: FX-PY-042
+      flawx-profile: S
+      flawx-category: config
+      flawx-severity: medium
+      cwe: ["CWE-183: Permissive List of Allowed Inputs"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: HIGH
+      remediation: >-
+        List the real domains: `ALLOWED_HOSTS = ["example.com", "www.example.com"]`, read from the
+        environment per deployment.
+      references:
+        - https://docs.djangoproject.com/en/stable/ref/settings/#allowed-hosts

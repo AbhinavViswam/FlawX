@@ -1,0 +1,28 @@
+rules:
+  - id: fx-py-003-code-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      `eval`, `exec` or `compile` runs a non-constant string as Python code. If it contains user
+      input, an attacker can run any code on the server.
+    patterns:
+      - pattern-either:
+          - pattern: eval($CODE, ...)
+          - pattern: exec($CODE, ...)
+          - pattern: compile($CODE, ...)
+      - pattern-not: eval("...", ...)
+      - pattern-not: exec("...", ...)
+      - pattern-not: compile("...", ...)
+    metadata:
+      flawx-check-id: FX-PY-003
+      flawx-profile: Q
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Don't evaluate code built from data. Parse literals with `ast.literal_eval()` or
+        `json.loads()`, and map user choices to functions with a dictionary allow-list.
+      references:
+        - https://docs.python.org/3/library/ast.html#ast.literal_eval

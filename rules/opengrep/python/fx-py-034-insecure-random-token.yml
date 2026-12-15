@@ -1,0 +1,36 @@
+rules:
+  - id: fx-py-034-insecure-random-token
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A token, OTP, password or key is generated with the `random` module. Its output is
+      predictable, so an attacker who sees some values can guess others.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $NAME = <... random.$F(...) ...>
+              - pattern: $OBJ.$NAME = <... random.$F(...) ...>
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^.*(token|otp|nonce|secret|passw(or)?d|salt|api_?key|session_?id|reset_?code|verification_?code)
+      - patterns:
+          - pattern-inside: |
+              def $FN(...):
+                ...
+          - pattern: return <... random.$F(...) ...>
+          - metavariable-regex:
+              metavariable: $FN
+              regex: (?i)^.*(token|otp|nonce|secret|passw(or)?d|salt|api_?key|session_?id|code)
+    metadata:
+      flawx-check-id: FX-PY-034
+      flawx-profile: S
+      flawx-category: crypto
+      flawx-severity: medium
+      cwe: ["CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Use the `secrets` module: `secrets.token_urlsafe(32)` for tokens, `secrets.randbelow(10**6)`
+        for numeric codes, `secrets.choice()` for picking characters.
+      references:
+        - https://docs.python.org/3/library/secrets.html

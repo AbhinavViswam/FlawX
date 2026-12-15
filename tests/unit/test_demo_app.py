@@ -31,10 +31,13 @@ def expected() -> dict[str, Any]:
 
 
 def quick_checks() -> set[str]:
+    """Quick-profile checks the Express demo should show. Python rules (FX-PY-*) need a Python
+    app; they are covered by their rule tests and demo/vulnerable-flask (test_demo_flask.py)."""
     ids = set()
     for line in CHECKS_MD.read_text(encoding="utf-8").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if cells and re.fullmatch(r"FX-[A-Z]+-\d{3}", cells[0]) and "Q" in cells:
+        is_check = bool(cells) and re.fullmatch(r"FX-[A-Z]+-\d{3}", cells[0]) is not None
+        if is_check and "Q" in cells and not cells[0].startswith("FX-PY-"):
             ids.add(cells[0])
     return ids
 

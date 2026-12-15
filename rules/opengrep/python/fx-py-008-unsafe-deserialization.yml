@@ -1,0 +1,43 @@
+rules:
+  - id: fx-py-008-unsafe-deserialization
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Data is deserialized with a format that can run code while loading (pickle, marshal, shelve,
+      dill, jsonpickle or unsafe YAML). Loading attacker-controlled data gives them code execution.
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - pattern: pickle.Unpickler(...)
+      - pattern: _pickle.loads(...)
+      - pattern: cPickle.loads(...)
+      - pattern: dill.loads(...)
+      - pattern: dill.load(...)
+      - pattern: marshal.loads(...)
+      - pattern: marshal.load(...)
+      - pattern: shelve.open(...)
+      - pattern: jsonpickle.decode(...)
+      - pattern: pandas.read_pickle(...)
+      - pattern: yaml.unsafe_load(...)
+      - pattern: yaml.unsafe_load_all(...)
+      - pattern: yaml.load(..., Loader=yaml.Loader, ...)
+      - pattern: yaml.load(..., Loader=yaml.UnsafeLoader, ...)
+      - pattern: yaml.load(..., Loader=yaml.FullLoader, ...)
+      - patterns:
+          - pattern-either:
+              - pattern: yaml.load($X)
+              - pattern: yaml.load_all($X)
+    metadata:
+      flawx-check-id: FX-PY-008
+      flawx-profile: Q
+      flawx-category: injection
+      flawx-severity: critical
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+      owasp: ["A08:2021 - Software and Data Integrity Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Use JSON (`json.loads`) for data from users, files or the network. For YAML use
+        `yaml.safe_load()`. Only unpickle data you created yourself and protected with an HMAC.
+      references:
+        - https://docs.python.org/3/library/pickle.html
+        - https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html

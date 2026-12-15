@@ -49,7 +49,8 @@ def test_wizard_shown_on_empty_history_without_spawning_tools(tmp_path: Path) ->
         "1 · External tools",
         "2 · Try it",
         "3 · Read the result",
-        "Scan the demo app",
+        "Scan the Express demo (JavaScript)",
+        "Scan the Flask demo (Python)",
         "Dismiss",
         "No scans yet",
         "flawx scan",
@@ -167,13 +168,14 @@ def test_wizard_falls_back_to_scan_a_folder_without_demo_app(
 
     mp = monkeypatch
     assert hasattr(mp, "setattr")
-    mp.setattr(app_mod, "_find_demo_app", lambda: None)
+    mp.setattr(app_mod, "_find_demo_apps", list)
     app = create_app(db_path=tmp_path / "flawx.db", token=TOKEN)
     client = TestClient(app, base_url=f"http://{HOST}")
     html = client.get("/").text
     assert "Get started with FlawX" in html
     assert "Scan a folder" in html
-    assert "Scan the demo app" not in html
+    assert "Scan the Express demo" not in html
+    assert "Scan the Flask demo" not in html
 
 
 def test_wizard_dismiss_persists_in_local_storage_js() -> None:
@@ -183,3 +185,11 @@ def test_wizard_dismiss_persists_in_local_storage_js() -> None:
     assert "flawx-wizard-dismissed" in js
     assert 'Alpine.data("wizard"' in js
     assert CoverageStatus.RAN.value == "ran"
+
+
+def test_find_demo_apps_finds_express_and_flask_demos() -> None:
+    import flawx.dashboard.app as app_mod
+
+    demos = app_mod._find_demo_apps()
+    assert [d["folder"] for d in demos] == ["vulnerable-express", "vulnerable-flask"]
+    assert all(Path(d["path"]).is_dir() for d in demos)

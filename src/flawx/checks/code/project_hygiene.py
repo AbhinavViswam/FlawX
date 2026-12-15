@@ -1,5 +1,8 @@
 """Missing lockfile, .env not gitignored, install scripts, NEXT_PUBLIC_ secrets. Task: FX-021.
 
+Python manifests (requirements*.txt, pyproject.toml, Pipfile) are checked by
+`checks/code/python_deps.py` (FX-098) as part of this unit.
+
 Native checks that read project files (no external scanner):
 
 - **FX-DEP-004** (medium): a `package.json` with dependencies but no lockfile (`package-lock.json`,
@@ -701,6 +704,11 @@ def run(target: Path, *, exclude: Sequence[str] = (), install_scripts: bool = Tr
         lockfiles = [p for p in files if p.name == "package-lock.json"]
         env_files = [p for p in files if is_env_file(p.name)]
         findings = check_missing_lockfiles(root, manifests)
+        # Imported here: python_deps reuses this module's helpers (avoids a circular import).
+        from flawx.checks.code import python_deps
+
+        python = python_deps.run_checks(root, files, typosquats=install_scripts)
+        findings += python.findings
         findings += check_env_files(root, env_files)
         findings += check_next_public_secrets(root, env_files)
         if install_scripts:
@@ -715,7 +723,8 @@ def run(target: Path, *, exclude: Sequence[str] = (), install_scripts: bool = Tr
             duration_s=time.monotonic() - started,
         )
     note = (
-        f"{len(manifests)} package.json, {len(env_files)} env file(s) checked: "
+        f"{len(manifests)} package.json, {python.manifests} Python manifest(s), "
+        f"{len(env_files)} env file(s) checked: "
         f"{len(findings)} findings"
     )
     if not install_scripts:

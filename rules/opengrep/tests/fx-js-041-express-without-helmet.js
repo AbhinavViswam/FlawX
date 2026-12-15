@@ -48,3 +48,53 @@ function routerOnly() {
   router.get("/", (req, res) => res.send("ok"));
   return router;
 }
+
+// --- Fastify, Koa and NestJS (FX-110) ---
+function fastifyNoHelmet() {
+  // ruleid: fx-js-041-express-without-helmet
+  const server = require("fastify")({ logger: true });
+  server.get("/", async () => "hi");
+}
+
+function fastifyWithHelmet() {
+  // ok: fx-js-041-express-without-helmet
+  const server = require("fastify")();
+  server.register(require("@fastify/helmet"));
+}
+
+function koaNoHelmet() {
+  // ruleid: fx-js-041-express-without-helmet
+  const koa = new Koa();
+  koa.use(router.routes());
+}
+
+function koaWithHelmet() {
+  // ok: fx-js-041-express-without-helmet
+  const koa = new Koa();
+  koa.use(helmet());
+}
+
+async function nestNoHelmet() {
+  // ruleid: fx-js-041-express-without-helmet
+  const nest = await NestFactory.create(AppModule);
+  await nest.listen(3000);
+}
+
+async function nestWithHelmet() {
+  // ok: fx-js-041-express-without-helmet
+  const nest = await NestFactory.create(AppModule);
+  nest.use(helmet());
+  await nest.listen(3000);
+}
+
+function fastifyOtherPluginsOnly() {
+  // ruleid: fx-js-041-express-without-helmet
+  const server = require("fastify")({ logger: true });
+  server.register(require("@fastify/cors"), { origin: ["https://app.example.com"] });
+}
+
+async function fastifyImportedHelmet() {
+  // ok: fx-js-041-express-without-helmet
+  const server = Fastify();
+  await server.register(helmet, { global: true });
+}

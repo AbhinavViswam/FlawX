@@ -61,3 +61,29 @@ app.get("/ok-constant", async (req, res) => {
   const r = await fetch("https://status.example.com/health");
   res.send(await r.text());
 });
+
+// --- Fastify, Koa and NestJS input styles (FX-111) ---
+fastify.get("/fastify-proxy", async (request, reply) => {
+  // ruleid: fx-js-006-ssrf
+  return (await axios.get(request.query.url)).data;
+});
+
+router.get("/koa-proxy", async (ctx) => {
+  // ruleid: fx-js-006-ssrf
+  ctx.body = (await fetch(ctx.query.url)).body;
+});
+
+@Controller("proxy")
+export class ProxyController {
+  @Post()
+  async forward(@Body() dto: ForwardDto) {
+    // ruleid: fx-js-006-ssrf
+    return (await axios.post(dto.target, dto.payload)).data;
+  }
+
+  @Get("fixed")
+  async fixed(@Query("id") id: string) {
+    // ok: fx-js-006-ssrf
+    return (await axios.get("https://api.example.com/items")).data;
+  }
+}

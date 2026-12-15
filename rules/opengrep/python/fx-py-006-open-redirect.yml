@@ -1,0 +1,125 @@
+rules:
+  - id: fx-py-006-open-redirect
+    languages: [python]
+    severity: WARNING
+    message: >-
+      The app redirects to a URL taken from user input. Attackers can send links on your domain
+      that forward victims to a phishing site (open redirect).
+    mode: taint
+    options:
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.$ATTR
+          - pattern: flask.request.$ATTR.get(...)
+          - pattern: flask.request.$ATTR[...]
+          - pattern: flask.request.get_json(...)
+          - pattern: flask.request.get_data(...)
+          - pattern: $REQ.GET
+          - pattern: $REQ.POST
+          - pattern: $REQ.GET.get(...)
+          - pattern: $REQ.POST.get(...)
+          - pattern: $REQ.GET[...]
+          - pattern: $REQ.POST[...]
+          - pattern: $REQ.query_params
+          - pattern: $REQ.query_params.get(...)
+          - pattern: $REQ.query_params[...]
+          - pattern: $REQ.path_params[...]
+          - patterns:
+              - pattern-either:
+                  - pattern: $AREQ.match_info
+                  - pattern: $AREQ.match_info[...]
+                  - pattern: $AREQ.match_info.get(...)
+                  - pattern: $AREQ.query
+                  - pattern: $AREQ.query[...]
+                  - pattern: $AREQ.query.get(...)
+                  - pattern: $AREQ.rel_url.query
+                  - pattern: await $AREQ.post()
+                  - pattern: await $AREQ.json()
+                  - pattern: await $AREQ.text()
+              - metavariable-regex:
+                  metavariable: $AREQ
+                  regex: ^(request|req)$
+          - pattern: self.get_argument(...)
+          - pattern: self.get_arguments(...)
+          - pattern: self.get_query_argument(...)
+          - pattern: self.get_query_arguments(...)
+          - pattern: self.get_body_argument(...)
+          - pattern: self.get_body_arguments(...)
+          - pattern: self.request.body
+          - pattern: self.request.arguments
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        def $TM(self, ..., $TPARAM, ...):
+                          ...
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        async def $TM(self, ..., $TPARAM, ...):
+                          ...
+              - metavariable-regex:
+                  metavariable: $TBASE
+                  regex: ^(tornado\.web\.)?\w*Handler$
+              - metavariable-regex:
+                  metavariable: $TM
+                  regex: ^(get|post|put|patch|delete|head|options)$
+              - pattern: $TPARAM
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      def $FUNC(..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      async def $FUNC(..., $PARAM, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route)$
+              - pattern: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: flask.redirect($U, ...)
+              - pattern: django.shortcuts.redirect($U, ...)
+              - pattern: django.http.HttpResponseRedirect($U, ...)
+              - pattern: django.http.HttpResponsePermanentRedirect($U, ...)
+              - pattern: starlette.responses.RedirectResponse($U, ...)
+              - pattern: fastapi.responses.RedirectResponse($U, ...)
+              - pattern: self.redirect($U, ...)
+              - pattern: aiohttp.web.HTTPFound($U, ...)
+              - pattern: aiohttp.web.HTTPFound(location=$U, ...)
+              - pattern: aiohttp.web.HTTPSeeOther($U, ...)
+              - pattern: aiohttp.web.HTTPSeeOther(location=$U, ...)
+              - pattern: aiohttp.web.HTTPTemporaryRedirect($U, ...)
+              - pattern: aiohttp.web.HTTPTemporaryRedirect(location=$U, ...)
+              - pattern: aiohttp.web.HTTPPermanentRedirect($U, ...)
+              - pattern: aiohttp.web.HTTPPermanentRedirect(location=$U, ...)
+              - pattern: aiohttp.web.HTTPMovedPermanently($U, ...)
+              - pattern: aiohttp.web.HTTPMovedPermanently(location=$U, ...)
+          - metavariable-regex:
+              metavariable: $U
+              regex: ^(?!f?["']/[^/\\])
+          - focus-metavariable: $U
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: flask.url_for(...)
+          - pattern: django.urls.reverse(...)
+    metadata:
+      flawx-check-id: FX-PY-006
+      flawx-profile: S
+      flawx-category: other
+      flawx-severity: medium
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: MEDIUM
+      remediation: >-
+        Redirect only to relative paths or an allow-list of hosts. In Django use
+        `url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()})`; in Flask check
+        `urlparse(url).netloc == ""` before redirecting, otherwise fall back to a fixed page.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html

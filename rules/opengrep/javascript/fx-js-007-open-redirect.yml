@@ -22,6 +22,14 @@ rules:
           - pattern: $X.searchParams.get(...)
           - pattern: searchParams.$KEY
           - pattern: $PROPS.searchParams.$KEY
+          - pattern: ctx.request.query
+          - patterns:
+              - pattern-inside: |
+                  class $NESTC { ... $NESTM(..., @$NESTDEC(...) $NESTP, ...) { ... } }
+              - metavariable-regex:
+                  metavariable: $NESTDEC
+                  regex: ^(Query|Body|Param|Params|Headers|Req|Request)$
+              - pattern: $NESTP
     pattern-sanitizers:
       # A fixed relative path or fixed scheme + host prefix: the user cannot change the target site.
       - patterns:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from flawx.dashboard.app import create_app
@@ -54,3 +55,24 @@ def test_guide_is_linked_from_sidebar_and_marked_active(tmp_path: Path) -> None:
     client = _client(tmp_path)
     assert 'href="/guide"' in client.get("/").text
     assert 'class="nav-link is-active" href="/guide"' in client.get("/guide").text
+
+
+def test_guide_offers_both_demo_apps_and_explains_language_detection(tmp_path: Path) -> None:
+    html = _client(tmp_path).get("/guide").text
+    assert "vulnerable-express" in html
+    assert "vulnerable-flask" in html
+    assert "Flask demo (Python)" in html
+    assert "Languages are detected automatically" in html
+    assert "pip install -r requirements.txt" in html
+    assert "NestJS, Next.js, Flask, FastAPI, Django, aiohttp and Tornado routes" in html
+
+
+def test_guide_falls_back_to_demo_names_when_no_demo_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import flawx.dashboard.app as app_mod
+
+    monkeypatch.setattr(app_mod, "_find_demo_apps", list)
+    html = _client(tmp_path).get("/guide").text
+    assert "<code>demo/vulnerable-express</code>" in html
+    assert "<code>demo/vulnerable-flask</code>" in html

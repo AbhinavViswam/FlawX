@@ -129,3 +129,23 @@ shared files can be done in parallel by different agents.
 | FX-094 | In-app "How to use" guide page (`/guide`, sidebar link) mirroring `docs/USER_GUIDE.md` | FX-093 | done (Claude 2026-12-06) |
 | FX-095 | Folder picker: "Browse…" next to project-folder fields (server-side folder listing, names only, no upload; ADR-026) | FX-094 | done (Claude 2026-12-07) |
 | FX-096 | Human-readable durations (`45 s`, `1 min 5 s`, `1 h 2 min 5 s`) in the live scan timer, scan page, HTML report and CLI | FX-095 | done (Claude 2026-12-07) |
+
+## M8: More languages (ADR-027)
+| ID | Task | Deps | Status |
+|---|---|---|---|
+| FX-097 | Python rule pack `rules/opengrep/python/` (FX-PY-001..049 in CHECKS.md A6: Django/Flask/FastAPI injection, deserialization, SSTI, XSS, JWT, secrets, TLS, crypto, CORS, debug, CSRF, uploads), each with an annotated `.py` test; rule-pack unit tests per language | FX-022 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-098 | Python dependency hygiene: FX-DEP-004 missing lockfile / unpinned `requirements*.txt`, FX-DEP-006 PyPI typosquats (`checks/code/project_hygiene.py`) | FX-021 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-099 | `demo/vulnerable-flask` deliberately vulnerable Python app + `expected-findings.json` + integration test (like the Express demo) | FX-097 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-100 | Route map for Flask/Django/FastAPI (`flawx routes`, FX-AC-006 inventory, auth decorator vocabulary) | FX-064, FX-097 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-101 | PHP/Laravel rule pack (`rules/opengrep/php/`, FX-PHP-*) | FX-097 | todo |
+| FX-102 | Go rule pack (`rules/opengrep/go/`, FX-GO-*) | FX-097 | todo |
+| FX-103 | Java/Spring rule pack (`rules/opengrep/java/`, FX-JAVA-*) | FX-097 | todo |
+| FX-104 | `flawx doctor` shows the managed osv-scanner (`~/.flawx/tools/osv-2.7.1/osv-scanner.exe`) with version `?`, and scans skip osv ("needs Docker") even though the binary exists; fix version detection for osv-scanner 2.x (found 2026-12-15 while testing FX-097) | FX-074, FX-088 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-105 | Dashboard multi-language: wizard and guide offer both demo apps (Express and Flask), Python run steps, route-map text says Express/Next.js only; Opengrep coverage note lists the languages detected in scanned files (e.g. `Python 4, JavaScript/TypeScript 8`) | FX-099 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-106 | ZAP seeds for Python routes: extract query/body parameter hints from Flask (`request.args.get(...)`, `request.form[...]`, `request.get_json()`), Django (`request.GET.get(...)`) and FastAPI (handler parameters) handlers, like `req.query.*` for JS; today Python routes are seeded by path only | FX-100 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-107 | `flawx fix` safe-fix patches for Python findings (e.g. `yaml.load` → `yaml.safe_load`, `verify=False` → remove, `debug=True` → env-driven); today patches cover JS/TS only | FX-071, FX-097 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-108 | Route map for Fastify (`route({...})`, options `preHandler`/`onRequest`, `register(plugin, {prefix})`, `addHook` auth), Koa (`@koa/router`/`koa-router` with `prefix`, nested `router.use`) and NestJS (`@Controller`/`@Get`..., `@UseGuards`, `@Public`, global guards, `setGlobalPrefix`), plus ZAP param hints for them | FX-064 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-109 | Route map for aiohttp (`add_get`/`add_route`, `web.get` in `add_routes`, `RouteTableDef`) and Tornado (`Application([(r"/x", Handler)])`, `url()`, `@authenticated`), plus ZAP param hints | FX-100 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-110 | Framework settings checks for Fastify, Koa, NestJS, aiohttp and Tornado: extend CORS, cookie, helmet, error-detail, mass-assignment, debug and CSRF rules (same check IDs) | FX-097 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-111 | Rule tests for Fastify, Koa, NestJS, aiohttp and Tornado input styles in the injection rules (fix any misses) | FX-097 | done (Claude (Opus 5.5) 2026-12-15) |
+| FX-112 | Route-map gaps from ADR-029: Fastify inline plugin functions (`register(async (i) => {...}, {prefix})`), NestJS `RouterModule.register([...])` path trees, URI versioning (`enableVersioning` + `version`), guards wrapped in `applyDecorators(UseGuards(...))` custom decorators, multi-line NestJS decorators in ZAP hints | FX-108 | done (Claude (Opus 5.5) 2026-12-15) |

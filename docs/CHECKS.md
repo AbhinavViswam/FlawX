@@ -9,7 +9,10 @@ Severity is the default and may be adjusted by context.
 
 ---
 
-## A. Code (SAST): Opengrep + FlawX rules (`rules/opengrep/javascript/`)
+## A. Code (SAST), JavaScript/TypeScript: Opengrep + FlawX rules (`rules/opengrep/javascript/`)
+Node, Express, Fastify, Koa, NestJS, Next.js and React. Rules that follow user input (taint mode)
+treat `req.*`, `request.*` (Fastify), `ctx.*` / `ctx.request.*` (Koa) and NestJS `@Query()`,
+`@Body()`, `@Param()`, `@Headers()`, `@Req()` parameters as user input.
 
 ### A1 Injection
 | ID | Check | CWE | Sev | Prof | Status |
@@ -45,17 +48,17 @@ Severity is the default and may be adjusted by context.
 | FX-JS-033 | Weak password hashing: md5/sha1/sha256 for passwords, bcrypt rounds < 10 | 916 | high | S | done |
 | FX-JS-034 | `Math.random()` used for tokens/IDs/OTPs | 338 | medium | S | done |
 | FX-JS-035 | Non-constant-time secret comparison (`===` on tokens/HMACs) | 208 | low | S | done |
-| FX-JS-036 | Cookies set without `httpOnly` / `secure` / `sameSite` | 614 | medium | Q | done |
+| FX-JS-036 | Cookies set without `httpOnly` / `secure` / `sameSite` (Express `res.cookie`, Fastify `reply.setCookie`, Koa `ctx.cookies.set` with flags off) | 614 | medium | Q | done |
 | FX-JS-037 | `express-session` default/weak secret, insecure cookie config | 1004 | medium | S | done |
 
 ### A4 Configuration & framework
 | ID | Check | CWE | Sev | Prof | Status |
 |---|---|---|---|---|---|
-| FX-JS-040 | CORS `origin: '*'` / reflected origin together with `credentials: true` | 942 | high | Q | done |
-| FX-JS-041 | Express app without `helmet` (or equivalent headers) | 693 | low | S | done |
+| FX-JS-040 | CORS `origin: '*'` / reflected origin together with `credentials: true` (cors, @fastify/cors, NestJS `enableCors`/`cors` option, @koa/cors) | 942 | high | Q | done |
+| FX-JS-041 | Express, Fastify, Koa or NestJS app without `helmet` / `@fastify/helmet` / `koa-helmet` (or equivalent headers) | 693 | low | S | done |
 | FX-JS-042 | `x-powered-by` not disabled | 200 | info | S | done |
-| FX-JS-043 | Stack traces / error objects sent to the client | 209 | medium | S | done |
-| FX-JS-044 | Mass assignment: `Model.create(req.body)` / `update(req.body)` / spread of `req.body` into DB calls | 915 | medium | S | done |
+| FX-JS-043 | Stack traces / error objects sent to the client (Express, Fastify `reply.code().send`, Koa `ctx.body`) | 209 | medium | S | done |
+| FX-JS-044 | Mass assignment: `Model.create(req.body)` / `update(req.body)` / spread of `req.body` into DB calls; NestJS `ValidationPipe` without `whitelist: true` | 915 | medium | S | done |
 | FX-JS-045 | File upload without size limit / type filter (multer, formidable, busboy) | 434 | medium | S | done |
 | FX-JS-046 | TLS verification disabled: `rejectUnauthorized:false`, `NODE_TLS_REJECT_UNAUTHORIZED=0` | 295 | high | Q | done |
 | FX-JS-047 | Weak crypto: `createCipher` (deprecated), ECB, static IV, md5/sha1 for integrity | 327 | medium | S | done |
@@ -73,15 +76,55 @@ Severity is the default and may be adjusted by context.
 | FX-NX-006 | `productionBrowserSourceMaps: true` | 540 | medium | Q | done |
 | FX-NX-007 | Middleware `matcher` that leaves protected paths unmatched (heuristic) | 862 | medium | S | skipped: no precise pattern (see HANDOFF 2026-12-05) |
 
+## A6. Code (SAST), Python: Opengrep + FlawX rules (`rules/opengrep/python/`)
+Django, Flask, FastAPI, aiohttp and Tornado. Rules that follow user input (taint mode) treat
+`flask.request.*`, Django `request.GET/POST`, Starlette `query_params`/`path_params`, the
+parameters of route handlers (`@app.route`, `@app.get`, ...), aiohttp `request.query` /
+`match_info` / `await request.post()` / `await request.json()` and Tornado
+`self.get_*argument()` / `self.request.body` / handler path arguments as user input.
+
+| ID | Check | CWE | Sev | Prof | Status |
+|---|---|---|---|---|---|
+| FX-PY-001 | SQL injection: f-string/`%`/`+`/`.format()` query passed to `execute`, `objects.raw`, `RawSQL`, SQLAlchemy `text()`, `pandas.read_sql` | 89 | high | Q | done |
+| FX-PY-002 | Command injection: `os.system`/`os.popen`, `subprocess.*(..., shell=True)`, `getoutput`, `create_subprocess_shell` with a non-constant command | 78 | critical | Q | done |
+| FX-PY-003 | Code injection: `eval`/`exec`/`compile` of a non-constant string | 95 | high | Q | done |
+| FX-PY-004 | Path traversal: user input reaches `open`, `Path`, `send_file`, `FileResponse`, `os.remove`, `shutil.*` without `secure_filename`/`safe_join` | 22 | high | S | done |
+| FX-PY-005 | SSRF: user input as the URL of `requests`/`httpx`/`urllib` | 918 | high | S | done |
+| FX-PY-006 | Open redirect: user input in `redirect`/`HttpResponseRedirect`/`RedirectResponse` | 601 | medium | S | done |
+| FX-PY-007 | Server-side template injection: `render_template_string`/`jinja2.Template`/`from_string`/Django `Template` of a non-constant template | 1336 | high | Q | done |
+| FX-PY-008 | Unsafe deserialization: `pickle`, `marshal`, `shelve`, `dill`, `jsonpickle`, `pandas.read_pickle`, `yaml.load` without `SafeLoader` | 502 | critical | Q | done |
+| FX-PY-009 | XXE: lxml `XMLParser(resolve_entities=True / no_network=False)`, SAX external entities on | 611 | high | S | done |
+| FX-PY-010 | ReDoS: user input compiled as a regular expression (`re.*`) without `re.escape` | 1333 | medium | S | done |
+| FX-PY-020 | Jinja2 `Environment` without autoescaping (default) or `autoescape=False` | 79 | high | S | done |
+| FX-PY-021 | `mark_safe`/`Markup` of non-constant text | 79 | high | Q | done |
+| FX-PY-022 | Reflected XSS: user input in an HTML response (`return f"..."` from a Flask route, `make_response`, `HttpResponse`, `HTMLResponse`) without escaping | 79 | high | S | done |
+| FX-PY-030 | `jwt.decode` with signature verification off (`verify_signature: False`, `verify=False`, `get_unverified_claims`) | 347 | critical | Q | done |
+| FX-PY-031 | `jwt.decode` without an `algorithms` allow-list / `none` allowed | 347 | high | S | done |
+| FX-PY-032 | Hardcoded `SECRET_KEY` / `secret_key` / JWT signing key (also as an `os.environ.get` default) | 798 | high | Q | done |
+| FX-PY-033 | Weak password hashing: `hashlib` MD5/SHA of passwords, weak Django `PASSWORD_HASHERS` | 916 | high | S | done |
+| FX-PY-034 | `random` module used for tokens/OTPs/keys/passwords | 338 | medium | S | done |
+| FX-PY-035 | Non-constant-time comparison of signatures/HMACs/API keys (`==`) | 208 | low | S | done |
+| FX-PY-036 | Cookies set without `secure`+`httponly` (incl. aiohttp, Tornado `set_secure_cookie`); `SESSION_COOKIE_SECURE`/`CSRF_COOKIE_SECURE`/`..._HTTPONLY = False` | 614 | medium | Q | done |
+| FX-PY-040 | CORS any origin with credentials (flask-cors, FastAPI/Starlette `CORSMiddleware`, django-cors-headers, aiohttp-cors `"*"`, Tornado reflected `Origin`) | 942 | high | Q | done |
+| FX-PY-041 | Debug mode on: `app.run(debug=True)`, `DEBUG = True`, `FastAPI(debug=True)`, Tornado `Application(debug=True)` | 489 | high | Q | done |
+| FX-PY-042 | Django `ALLOWED_HOSTS = ["*"]` | 183 | medium | S | done |
+| FX-PY-043 | Exception messages / stack traces returned to the client (incl. aiohttp/Tornado responses, Tornado `serve_traceback=True`) | 209 | medium | S | done |
+| FX-PY-044 | Mass assignment: `Model(**request.json)`, `objects.create(**request.POST)`, `setattr` loop over the body, `fields = "__all__"` | 915 | medium | S | done |
+| FX-PY-045 | CSRF protection off: `@csrf_exempt`, `WTF_CSRF_ENABLED = False`, Tornado `xsrf_cookies=False` / empty `check_xsrf_cookie` | 352 | medium | S | done |
+| FX-PY-046 | TLS verification disabled: `verify=False`, `CERT_NONE`, `check_hostname = False`, `_create_unverified_context` | 295 | high | Q | done |
+| FX-PY-047 | Weak crypto: DES/3DES/RC4/Blowfish, AES-ECB, hard-coded IV | 327 | medium | S | done |
+| FX-PY-048 | Passwords/tokens/secrets written to logs or `print` | 532 | low | S | done |
+| FX-PY-049 | Upload saved under the client's filename (`f.save(... f.filename ...)` without `secure_filename`) | 22 | medium | S | done |
+
 ## B. Dependencies & supply chain
 | ID | Check | Engine | Sev | Prof | Status |
 |---|---|---|---|---|---|
 | FX-DEP-001 | Known vulnerable npm packages (lockfile) | Trivy | per CVE | Q | done |
 | FX-DEP-002 | Second CVE source / cross-check | osv-scanner | per CVE | S | done |
 | FX-DEP-003 | **Malicious package** (OSV `MAL-` advisories) | osv-scanner | critical | Q | done |
-| FX-DEP-004 | Missing lockfile | native | medium | Q | done |
+| FX-DEP-004 | Missing lockfile (npm: `package.json` without a lockfile; Python: `requirements*.txt` with unpinned packages, `pyproject.toml`/`Pipfile` without a lock) | native | medium | Q | done |
 | FX-DEP-005 | Dependency with `preinstall`/`install`/`postinstall` script | native | low | S | done |
-| FX-DEP-006 | Possible typosquat (name close to a top npm package) | native | medium | S | done |
+| FX-DEP-006 | Possible typosquat (name close to a top npm or PyPI package) | native | medium | S | done |
 | FX-DEP-007 | Deprecated / unmaintained package | native | low | S | done |
 | FX-DEP-008 | Risky license (AGPL/GPL/unknown) in dependencies | Trivy | info | S | done |
 | FX-DEP-009 | Dependency installed from git URL / tarball / non-registry source | native | low | S | done |

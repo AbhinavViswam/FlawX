@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from flawx.models import Category, Confidence, CoverageStatus, LocationKind, Profile, Severity
-from flawx.parsers.opengrep import parse
+from flawx.parsers.opengrep import count_languages, language_summary, parse
 from flawx.runners import opengrep as runner
 from flawx.runners.base import ToolResolver
 
@@ -181,7 +181,7 @@ def test_runner_opengrep_runs_fake_binary(fake_bin: Path) -> None:
     assert result.status is CoverageStatus.RAN
     assert len(result.findings) == 4
     assert result.errors == []
-    assert "2 files scanned, 4 findings" in result.coverage_note
+    assert "2 files scanned (JavaScript/TypeScript 2), 4 findings" in result.coverage_note
 
 
 def test_runner_opengrep_bad_exit_code_marks_failed(fake_bin: Path) -> None:
@@ -398,3 +398,26 @@ def test_parser_opengrep_mask_sensitive_assignments(line: str, masked: str) -> N
     from flawx.parsers.opengrep import mask_sensitive_assignments
 
     assert mask_sensitive_assignments(line) == masked
+
+
+def test_parser_opengrep_counts_languages_of_scanned_files() -> None:
+    result = parse((FIXTURES / "findings.json").read_text(encoding="utf-8"))
+    assert result.languages == {"JavaScript/TypeScript": 2}
+
+
+def test_count_languages_groups_extensions_and_skips_unknown() -> None:
+    paths: list[object] = [
+        "app.py",
+        "pkg\\models.PY",
+        "web/index.tsx",
+        "a.mjs",
+        "b.py",
+        "README.md",
+        "Dockerfile",
+        42,
+    ]
+    counts = count_languages(paths)
+    assert counts == {"Python": 3, "JavaScript/TypeScript": 2}
+    assert list(counts) == ["Python", "JavaScript/TypeScript"]
+    assert language_summary(counts) == "Python 3, JavaScript/TypeScript 2"
+    assert language_summary({}) == ""

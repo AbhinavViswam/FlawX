@@ -453,7 +453,7 @@ def routes(
     ] = False,
     as_json: Annotated[bool, typer.Option("--json", help="Print JSON instead of a table.")] = False,
 ) -> None:
-    """List HTTP routes defined in Express/Next.js code and whether they check auth (ADR-017)."""
+    """List HTTP routes in JS/TS and Python web apps and whether they check auth."""
     from flawx.checks.code.routes import route_map
 
     root = path.resolve()

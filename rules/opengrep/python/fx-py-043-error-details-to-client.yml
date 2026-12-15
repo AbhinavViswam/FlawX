@@ -1,0 +1,68 @@
+rules:
+  - id: fx-py-043-error-details-to-client
+    languages: [python]
+    severity: WARNING
+    message: >-
+      An unexpected exception's message or stack trace is sent back to the client. It can reveal
+      file paths, SQL, library versions and internal hostnames that help an attacker.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  try:
+                    ...
+                  except Exception as $E:
+                    ...
+              - pattern-inside: |
+                  try:
+                    ...
+                  except BaseException as $E:
+                    ...
+          - pattern-either:
+              - pattern: flask.jsonify(..., <... str($E) ...>, ...)
+              - pattern: flask.jsonify(..., $K=<... str($E) ...>, ...)
+              - pattern: django.http.JsonResponse(<... str($E) ...>, ...)
+              - pattern: django.http.HttpResponse(<... str($E) ...>, ...)
+              - pattern: fastapi.HTTPException(..., detail=<... str($E) ...>, ...)
+              - pattern: starlette.exceptions.HTTPException(..., detail=<... str($E) ...>, ...)
+              - pattern: fastapi.responses.JSONResponse(<... str($E) ...>, ...)
+              - pattern: aiohttp.web.Response(..., text=<... str($E) ...>, ...)
+              - pattern: aiohttp.web.json_response(<... str($E) ...>, ...)
+              - pattern: aiohttp.web.HTTPInternalServerError(..., text=<... str($E) ...>, ...)
+              - pattern: self.write(<... str($E) ...>)
+              - pattern: self.finish(<... str($E) ...>)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          @$APP.$ROUTE(...)
+                          def $FUNC(...):
+                            ...
+                      - pattern-inside: |
+                          @$APP.$ROUTE(...)
+                          async def $FUNC(...):
+                            ...
+                  - pattern-either:
+                      - pattern: return str($E)
+                      - pattern: return str($E), $CODE
+                      - pattern: return repr($E)
+                      - pattern: return f"...{$E}..."
+                      - pattern: 'return {..., $K: str($E), ...}'
+      - pattern: return <... traceback.format_exc() ...>
+      - pattern: tornado.web.Application(..., serve_traceback=True, ...)
+      - pattern: self.write(<... traceback.format_exc() ...>)
+      - pattern: self.finish(<... traceback.format_exc() ...>)
+      - pattern: $RESP(<... traceback.format_exc() ...>, ...)
+    metadata:
+      flawx-check-id: FX-PY-043
+      flawx-profile: S
+      flawx-category: info-disclosure
+      flawx-severity: medium
+      cwe: ["CWE-209: Generation of Error Message Containing Sensitive Information"]
+      owasp: ["A04:2021 - Insecure Design"]
+      confidence: MEDIUM
+      remediation: >-
+        Log the exception on the server (`logger.exception(...)`) and return a generic message with
+        an error ID, e.g. `jsonify(error="internal error", id=request_id), 500`. Messages of your
+        own validation errors (`ValueError` you raise) can be shown; unexpected exceptions should not.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html

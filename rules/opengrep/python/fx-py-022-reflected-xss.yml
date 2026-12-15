@@ -1,0 +1,141 @@
+rules:
+  - id: fx-py-022-reflected-xss
+    languages: [python]
+    severity: ERROR
+    message: >-
+      User input is written into an HTML response without escaping. An attacker can craft a link
+      that runs their script in the victim's browser (reflected cross-site scripting).
+    mode: taint
+    options:
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.$ATTR
+          - pattern: flask.request.$ATTR.get(...)
+          - pattern: flask.request.$ATTR[...]
+          - pattern: flask.request.get_json(...)
+          - pattern: flask.request.get_data(...)
+          - pattern: $REQ.GET
+          - pattern: $REQ.POST
+          - pattern: $REQ.GET.get(...)
+          - pattern: $REQ.POST.get(...)
+          - pattern: $REQ.GET[...]
+          - pattern: $REQ.POST[...]
+          - pattern: $REQ.query_params
+          - pattern: $REQ.query_params.get(...)
+          - pattern: $REQ.query_params[...]
+          - pattern: $REQ.path_params[...]
+          - patterns:
+              - pattern-either:
+                  - pattern: $AREQ.match_info
+                  - pattern: $AREQ.match_info[...]
+                  - pattern: $AREQ.match_info.get(...)
+                  - pattern: $AREQ.query
+                  - pattern: $AREQ.query[...]
+                  - pattern: $AREQ.query.get(...)
+                  - pattern: $AREQ.rel_url.query
+                  - pattern: await $AREQ.post()
+                  - pattern: await $AREQ.json()
+                  - pattern: await $AREQ.text()
+              - metavariable-regex:
+                  metavariable: $AREQ
+                  regex: ^(request|req)$
+          - pattern: self.get_argument(...)
+          - pattern: self.get_arguments(...)
+          - pattern: self.get_query_argument(...)
+          - pattern: self.get_query_arguments(...)
+          - pattern: self.get_body_argument(...)
+          - pattern: self.get_body_arguments(...)
+          - pattern: self.request.body
+          - pattern: self.request.arguments
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        def $TM(self, ..., $TPARAM, ...):
+                          ...
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        async def $TM(self, ..., $TPARAM, ...):
+                          ...
+              - metavariable-regex:
+                  metavariable: $TBASE
+                  regex: ^(tornado\.web\.)?\w*Handler$
+              - metavariable-regex:
+                  metavariable: $TM
+                  regex: ^(get|post|put|patch|delete|head|options)$
+              - pattern: $TPARAM
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      def $FUNC(..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      async def $FUNC(..., $PARAM, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route)$
+              - pattern: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: flask.make_response($X, ...)
+              - pattern: django.http.HttpResponse($X, ...)
+              - pattern: starlette.responses.HTMLResponse($X, ...)
+              - pattern: fastapi.responses.HTMLResponse($X, ...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-inside: |
+              @$APP.route(...)
+              def $FUNC(...):
+                ...
+          - pattern: return $X
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-inside: |
+              class $TH(..., $TBASE, ...):
+                ...
+          - metavariable-regex:
+              metavariable: $TBASE
+              regex: ^(tornado\.web\.)?\w*Handler$
+          - pattern-either:
+              - pattern: self.write($X)
+              - pattern: self.finish($X)
+          - pattern-not: self.write({...})
+          - pattern-not: self.finish({...})
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: aiohttp.web.Response(..., text=$X, ...)
+          - pattern: aiohttp.web.Response(..., content_type="=~/html/", ...)
+          - focus-metavariable: $X
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: markupsafe.escape(...)
+          - pattern: flask.escape(...)
+          - pattern: html.escape(...)
+          - pattern: tornado.escape.xhtml_escape(...)
+          - pattern: django.utils.html.escape(...)
+          - pattern: django.utils.html.format_html(...)
+          - pattern: flask.render_template(...)
+          - pattern: django.shortcuts.render(...)
+          - pattern: flask.jsonify(...)
+          - pattern: int(...)
+          - pattern: float(...)
+    metadata:
+      flawx-check-id: FX-PY-022
+      flawx-profile: S
+      flawx-category: xss
+      flawx-severity: high
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Render HTML with templates (`render_template`, Django `render`), which escape values, or
+        escape explicitly with `markupsafe.escape()` / `html.escape()`. Return JSON with `jsonify`.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html

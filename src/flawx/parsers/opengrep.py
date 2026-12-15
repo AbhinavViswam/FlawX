@@ -85,6 +85,40 @@ class OpengrepParseResult:
     errors: list[str] = field(default_factory=list)
     version: str | None = None
     files_scanned: int = 0
+    languages: dict[str, int] = field(default_factory=dict)
+
+
+# File extension -> language label for the coverage note (FX-105). Opengrep picks the rules
+# for each file by its extension, so this is also what "auto-detected" means.
+_LANGUAGE_BY_SUFFIX: dict[str, str] = {
+    ".js": "JavaScript/TypeScript",
+    ".jsx": "JavaScript/TypeScript",
+    ".mjs": "JavaScript/TypeScript",
+    ".cjs": "JavaScript/TypeScript",
+    ".ts": "JavaScript/TypeScript",
+    ".tsx": "JavaScript/TypeScript",
+    ".mts": "JavaScript/TypeScript",
+    ".cts": "JavaScript/TypeScript",
+    ".py": "Python",
+    ".pyi": "Python",
+}
+
+
+def count_languages(paths: list[object]) -> dict[str, int]:
+    """Scanned files per language, most files first; unknown extensions are left out."""
+    counts: dict[str, int] = {}
+    for raw in paths:
+        if not isinstance(raw, str):
+            continue
+        language = _LANGUAGE_BY_SUFFIX.get(Path(raw).suffix.lower())
+        if language:
+            counts[language] = counts.get(language, 0) + 1
+    return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
+def language_summary(languages: dict[str, int]) -> str:
+    """`Python 4, JavaScript/TypeScript 2`, or an empty string."""
+    return ", ".join(f"{name} {count}" for name, count in languages.items())
 
 
 def parse(output: str, root: Path | None = None) -> OpengrepParseResult:
@@ -105,6 +139,7 @@ def parse(output: str, root: Path | None = None) -> OpengrepParseResult:
     paths = data.get("paths")
     if isinstance(paths, dict) and isinstance(paths.get("scanned"), list):
         result.files_scanned = len(paths["scanned"])
+        result.languages = count_languages(paths["scanned"])
 
     for raw_error in _as_list(data.get("errors")):
         result.errors.append(_format_error(raw_error))

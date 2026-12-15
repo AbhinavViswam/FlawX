@@ -1,0 +1,24 @@
+rules:
+  - id: fx-py-049-upload-unsafe-filename
+    languages: [python]
+    severity: WARNING
+    message: >-
+      An uploaded file is saved under the filename the client sent. A name such as
+      `../../app/main.py` can overwrite files outside the upload folder.
+    patterns:
+      - pattern: $F.save(<... $F.filename ...>, ...)
+      - pattern-not: $F.save(<... werkzeug.utils.secure_filename(...) ...>, ...)
+    metadata:
+      flawx-check-id: FX-PY-049
+      flawx-profile: S
+      flawx-category: path-traversal
+      flawx-severity: medium
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: HIGH
+      remediation: >-
+        Clean the name with `werkzeug.utils.secure_filename(f.filename)` or, better, store the file
+        under a generated name (`uuid4().hex`) and keep the original name only in the database.
+        Also limit size (`MAX_CONTENT_LENGTH`) and allowed extensions.
+      references:
+        - https://flask.palletsprojects.com/en/stable/patterns/fileuploads/

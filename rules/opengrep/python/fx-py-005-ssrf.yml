@@ -1,0 +1,160 @@
+rules:
+  - id: fx-py-005-ssrf
+    languages: [python]
+    severity: ERROR
+    message: >-
+      The server makes an HTTP request to a URL that comes from user input. An attacker can make
+      it call internal services or cloud metadata endpoints (server-side request forgery).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.$ATTR
+          - pattern: flask.request.$ATTR.get(...)
+          - pattern: flask.request.$ATTR[...]
+          - pattern: flask.request.get_json(...)
+          - pattern: flask.request.get_data(...)
+          - pattern: $REQ.GET
+          - pattern: $REQ.POST
+          - pattern: $REQ.GET.get(...)
+          - pattern: $REQ.POST.get(...)
+          - pattern: $REQ.GET[...]
+          - pattern: $REQ.POST[...]
+          - pattern: $REQ.query_params
+          - pattern: $REQ.query_params.get(...)
+          - pattern: $REQ.query_params[...]
+          - pattern: $REQ.path_params[...]
+          - patterns:
+              - pattern-either:
+                  - pattern: $AREQ.match_info
+                  - pattern: $AREQ.match_info[...]
+                  - pattern: $AREQ.match_info.get(...)
+                  - pattern: $AREQ.query
+                  - pattern: $AREQ.query[...]
+                  - pattern: $AREQ.query.get(...)
+                  - pattern: $AREQ.rel_url.query
+                  - pattern: await $AREQ.post()
+                  - pattern: await $AREQ.json()
+                  - pattern: await $AREQ.text()
+              - metavariable-regex:
+                  metavariable: $AREQ
+                  regex: ^(request|req)$
+          - pattern: self.get_argument(...)
+          - pattern: self.get_arguments(...)
+          - pattern: self.get_query_argument(...)
+          - pattern: self.get_query_arguments(...)
+          - pattern: self.get_body_argument(...)
+          - pattern: self.get_body_arguments(...)
+          - pattern: self.request.body
+          - pattern: self.request.arguments
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        def $TM(self, ..., $TPARAM, ...):
+                          ...
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        async def $TM(self, ..., $TPARAM, ...):
+                          ...
+              - metavariable-regex:
+                  metavariable: $TBASE
+                  regex: ^(tornado\.web\.)?\w*Handler$
+              - metavariable-regex:
+                  metavariable: $TM
+                  regex: ^(get|post|put|patch|delete|head|options)$
+              - pattern: $TPARAM
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      def $FUNC(..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      async def $FUNC(..., $PARAM, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route)$
+              - pattern: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern: requests.$M($URL, ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(get|post|put|patch|delete|head|options)$
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern: httpx.$M($URL, ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(get|post|put|patch|delete|head|options|stream)$
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: requests.request($METHOD, $URL, ...)
+              - pattern: httpx.request($METHOD, $URL, ...)
+              - pattern: urllib.request.urlopen($URL, ...)
+              - pattern: urllib.request.Request($URL, ...)
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  async with httpx.AsyncClient(...) as $CL:
+                    ...
+              - pattern-inside: |
+                  with httpx.Client(...) as $CL:
+                    ...
+              - pattern-inside: |
+                  async with aiohttp.ClientSession(...) as $CL:
+                    ...
+              - pattern-inside: |
+                  with requests.Session(...) as $CL:
+                    ...
+              - pattern-inside: |
+                  $CL = httpx.AsyncClient(...)
+                  ...
+              - pattern-inside: |
+                  $CL = httpx.Client(...)
+                  ...
+              - pattern-inside: |
+                  $CL = aiohttp.ClientSession(...)
+                  ...
+              - pattern-inside: |
+                  $CL = requests.Session(...)
+                  ...
+          - pattern: $CL.$M($URL, ...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(get|post|put|patch|delete|head|options|stream|ws_connect)$
+          - focus-metavariable: $URL
+      - patterns:
+          - pattern-either:
+              - pattern: tornado.httpclient.AsyncHTTPClient().fetch($URL, ...)
+              - pattern: tornado.httpclient.HTTPClient().fetch($URL, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $TC = tornado.httpclient.AsyncHTTPClient(...)
+                          ...
+                      - pattern-inside: |
+                          $TC = tornado.httpclient.HTTPClient(...)
+                          ...
+                  - pattern: $TC.fetch($URL, ...)
+          - focus-metavariable: $URL
+    metadata:
+      flawx-check-id: FX-PY-005
+      flawx-profile: S
+      flawx-category: ssrf
+      flawx-severity: high
+      cwe: ["CWE-918: Server-Side Request Forgery (SSRF)"]
+      owasp: ["A10:2021 - Server-Side Request Forgery (SSRF)"]
+      confidence: MEDIUM
+      remediation: >-
+        Don't fetch arbitrary user URLs. Map user choices to a fixed list of URLs, or parse the URL
+        and allow only known hosts and `https`. Resolve the host and refuse private, loopback and
+        link-local addresses (e.g. 169.254.169.254), and turn off redirects.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html

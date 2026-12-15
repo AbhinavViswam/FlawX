@@ -86,7 +86,7 @@ TOOLS: dict[str, ToolSpec] = {
             version_args=("--version",),
             min_version="2.0",
             max_version="3",
-            purpose="JS/TS/Next.js SAST code rules (injection, XSS, auth, SSRF, secrets)",
+            purpose="JS/TS/Next.js and Python SAST rules (injection, XSS, auth, SSRF, secrets)",
             needs_running_app=False,
             target_scope="Folder files",
         ),
@@ -182,7 +182,7 @@ class ResolvedTool:
 _VERSION_LINE = re.compile(r"^(?:version:?\s*)?v?(\d+\.\d+(?:\.\d+)?)\b", re.I)
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _LOG_TAG = re.compile(r"^\s*\[(?:INF|INFO|WRN|WARN)\]\s*", re.I)
-_ENGINE_PREFIX = re.compile(r"^[A-Za-z]+ engine (?=version)", re.I)
+_ENGINE_PREFIX = re.compile(r"^(?:[A-Za-z]+ engine|[A-Za-z][\w.-]*) (?=version)", re.I)
 _VERSION_CACHE: dict[tuple[str, float], str | None] = {}
 VERSION_TIMEOUT_S = 20.0
 
@@ -191,7 +191,8 @@ VersionProbe = Callable[[str, tuple[str, ...]], str | None]
 
 def parse_version(output: str) -> str | None:
     """The version from a tool's version output: the first non-empty line, like `2.1.0`,
-    `v8.30.1`, `Version: 0.77.0` or `[INF] Nuclei Engine Version: v3.11.1` (colour codes and a
+    `v8.30.1`, `Version: 0.77.0`, `osv-scanner version: 2.7.1` or
+    `[INF] Nuclei Engine Version: v3.11.1` (colour codes and a
     leading `[LEVEL]` log tag are ignored). Anything else (e.g. JSON) gives None."""
     for line in output.splitlines():
         text = _LOG_TAG.sub("", _ANSI.sub("", line)).strip()

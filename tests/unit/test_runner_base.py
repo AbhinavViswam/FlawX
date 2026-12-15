@@ -211,6 +211,9 @@ from flawx.runners.base import parse_version, version_in_range  # noqa: E402
         ("\n\n1.2", "1.2"),
         ('{"version": "1.0"}', None),
         ("opengrep 2.1.0", None),
+        ("osv-scanner version: 2.7.1\nosv-scalibr version: 0.5.3\ncommit: 02f96a4", "2.7.1"),
+        ("osv-scanner version 2.0.2", "2.0.2"),
+        ("osv-scanner unknown", None),
         ("", None),
     ],
 )

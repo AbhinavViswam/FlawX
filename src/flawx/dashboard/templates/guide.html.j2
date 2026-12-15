@@ -48,13 +48,14 @@
 {% endcall %}
 
 {% call ui.card("2. Your first scan: the demo app", extra_class="guide-step", id="first-scan") %}
-<p>FlawX ships a <strong>deliberately vulnerable</strong> demo app for testing. All of its secrets are fake. <strong>Folder scans do not need your app running.</strong></p>
+<p>FlawX ships two <strong>deliberately vulnerable</strong> demo apps for testing: an Express app (JavaScript) and a Flask app (Python). All of their secrets are fake. <strong>Folder scans do not need your app running.</strong></p>
+<p><strong>Languages are detected automatically.</strong> FlawX picks code rules by file type (JavaScript/TypeScript and Python today, covering Express, Fastify, Koa, NestJS, Next.js, React, Django, Flask, FastAPI, aiohttp and Tornado; no framework setting is needed) and dependency checks by the manifests it finds (<code>package.json</code>, <code>requirements.txt</code>, <code>pyproject.toml</code>, <code>Pipfile</code> and other lockfiles). Secrets, Dockerfile and URL checks work for any language. The <strong>Coverage</strong> table on each result shows what was found, for example <code>opengrep: 12 files scanned (Python 7, JavaScript/TypeScript 5)</code>.</p>
 <ol>
   <li>Go to <a href="/scan">New scan</a> → <strong>Folder</strong>, enter
-    {% if demo_app_path %}<code>{{ demo_app_path }}</code>{% else %}the full path to <code>demo/vulnerable-express</code>{% endif %},
+    {% if demo_apps %}{% for demo in demo_apps %}<code>{{ demo.path }}</code> for the {{ demo.label }}{% if not loop.last %}, or {% endif %}{% endfor %}{% else %}the full path to <code>demo/vulnerable-express</code> or <code>demo/vulnerable-flask</code>{% endif %},
     choose profile <strong>quick</strong> and start the scan. Instead of typing a path you can click <strong>Browse…</strong>, open folders, then <strong>Use this folder</strong>.</li>
   <li>A live progress page lists each scan unit as it finishes. When you only scan a folder, URL and image checks (<code>web-passive</code>, <code>zap-*</code>, <code>nuclei*</code>, <code>access-control</code>, <code>sqlmap</code>, <code>trivy-image</code>) show <code>skipped</code> (<code>no url target</code> / <code>no image target</code>) — that is normal.</li>
-  <li>When it's done you land on the result page. Expect a <strong>low grade (D or F)</strong> with findings such as SQL injection, command injection, a hardcoded AWS key, a committed <code>.env</code> and private key, and Dockerfile problems. To run the same folder again later, click <strong>Rescan</strong> right on the Dashboard, Scans list, Scan page, or Project page.</li>
+  <li>When it's done you land on the result page. Expect a <strong>low grade (D or F)</strong>. The Express demo shows SQL and command injection, a hardcoded AWS key, a committed <code>.env</code> and private key, and Dockerfile problems. The Flask demo shows SQL and command injection, <code>pickle</code>/<code>yaml.load</code>, SSRF, Jinja2 XSS, a hardcoded <code>SECRET_KEY</code>, <code>debug=True</code> and an unpinned <code>requirements.txt</code>. To run the same folder again later, click <strong>Rescan</strong> right on the Dashboard, Scans list, Scan page, or Project page.</li>
 </ol>
 {% endcall %}
 
@@ -89,8 +90,8 @@
 {% call ui.card("6. Scan a running website", extra_class="guide-step", id="url") %}
 <p>Live URL checks (<code>web-passive</code>, <code>nuclei</code>, <code>zap</code>, <code>access-control</code>, <code>sqlmap</code>) require the app or website to be running and reachable.</p>
 <ol>
-  <li>Start the demo app in a terminal (needs Node): <code>cd demo/vulnerable-express</code>, <code>npm install --ignore-scripts</code>, <code>npm start</code>. Or paste any reachable <code>http://</code> or <code>https://</code> webpage URL.</li>
-  <li>Go to <a href="/scan">New scan</a> → <strong>URL</strong>, enter <code>http://localhost:3000</code> (or your URL), pick <strong>standard</strong> and start. You can also combine a Folder and URL in one scan.</li>
+  <li>Start a demo app in a terminal. Express (needs Node): <code>cd demo/vulnerable-express</code>, <code>npm install --ignore-scripts</code>, <code>npm start</code> (port 3000). Flask (needs Python): <code>cd demo/vulnerable-flask</code>, <code>python -m venv .venv</code>, activate it, <code>pip install -r requirements.txt</code>, <code>python app.py</code> (port 5000). Or paste any reachable <code>http://</code> or <code>https://</code> webpage URL.</li>
+  <li>Go to <a href="/scan">New scan</a> → <strong>URL</strong>, enter <code>http://localhost:3000</code> or <code>http://localhost:5000</code> (or your URL), pick <strong>standard</strong> and start. You can also combine a Folder and URL in one scan.</li>
   <li>Passive checks (headers, CSP, CORS, cookies, TLS, exposed <code>/.env</code> &amp; source maps, client JS bundles, safe Nuclei, ZAP baseline) run on any reachable URL.</li>
   <li>Local addresses (<code>localhost</code>, <code>127.0.0.1</code>, private IPs) allow active tests automatically. On any public site, active and intrusive tests are <strong>skipped</strong> unless you both list its domain in <code>url.owned_domains</code> in <code>flawx.yml</code> and tick <strong>I own this target</strong>.</li>
   <li>The <strong>deep</strong> profile adds active/intrusive checks (<code>zap-active</code>, <code>nuclei-intrusive</code>, <code>sqlmap</code>) and access-control tests. Give two test users under <strong>Advanced</strong> as <code>Authorization: Bearer ${FLAWX_TOKEN}</code>; real tokens stay in environment variables.</li>
@@ -105,10 +106,10 @@
 <p>Open <a href="/projects">Projects</a> and click a project.</p>
 <ul>
   <li><strong>Trend:</strong> appears after two or more scans of the same project.</li>
-  <li><strong>Detected HTTP routes:</strong> Express and Next.js routes, with a filter for routes where no auth check was found.</li>
+  <li><strong>Detected HTTP routes:</strong> Express, Fastify, Koa, NestJS, Next.js, Flask, FastAPI, Django, aiohttp and Tornado routes, with a filter for routes where no auth check was found (for example <code>@login_required</code>, <code>Depends(get_current_user)</code>, <code>@UseGuards(...)</code> or <code>LoginRequiredMixin</code>).</li>
   <li><strong>.flawxignore:</strong> lists your ignores with reason and expiry; remove them here.</li>
   <li><strong>Baseline:</strong> accept today's findings; later scans split results into new, existing and fixed.</li>
-  <li><strong>Generate fix patch:</strong> previews a diff you can copy or download. FlawX never edits your files; apply it yourself with <code>git apply</code>.</li>
+  <li><strong>Generate fix patch:</strong> previews a diff you can copy or download (JavaScript and Python fixes, plus dependency bumps in <code>package.json</code> and <code>requirements.txt</code>). FlawX never edits your files; apply it yourself with <code>git apply</code>.</li>
 </ul>
 {% endcall %}
 

@@ -1,0 +1,33 @@
+rules:
+  - id: fx-py-002-command-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A shell command is built from a non-constant value. If it contains user input, an attacker
+      can run their own commands on the server (command injection).
+    patterns:
+      - pattern-either:
+          - pattern: os.system($CMD)
+          - pattern: os.popen($CMD, ...)
+          - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+          - pattern: subprocess.getoutput($CMD)
+          - pattern: subprocess.getstatusoutput($CMD)
+          - pattern: asyncio.create_subprocess_shell($CMD, ...)
+      - pattern-not: os.system("...")
+      - pattern-not: os.popen("...", ...)
+      - pattern-not: subprocess.$F("...", ...)
+      - pattern-not: asyncio.create_subprocess_shell("...", ...)
+    metadata:
+      flawx-check-id: FX-PY-002
+      flawx-profile: Q
+      flawx-category: injection
+      flawx-severity: critical
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Call `subprocess.run([...])` with a fixed program and a list of arguments, without
+        `shell=True`, and validate user input against an allow-list. If a shell is unavoidable,
+        quote every value with `shlex.quote()`.
+      references:
+        - https://docs.python.org/3/library/subprocess.html#security-considerations

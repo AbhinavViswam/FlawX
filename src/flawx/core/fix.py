@@ -15,6 +15,9 @@ Fixers (each works on the in-memory text, so several can touch one file):
   needed fix (same range prefix `^`/`~`/exact). Major bumps are marked as possibly breaking.
 
 The lockfile is not touched: after applying the patch run `npm install`.
+
+Python fixers (`yaml-safe-load`, `tls-verify`, `debug-off`, `cookie-flags` on `set_cookie()`, and
+`dependency-bump` for `requirements*.txt`) live in `fix_python.py` (FX-107, ADR-028).
 """
 
 from __future__ import annotations
@@ -27,6 +30,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from flawx.checks.code.routes import call_args, source_files
+from flawx.checks.code.routes_python import python_files
+from flawx.core import fix_python
 from flawx.models import Category, Finding, FindingStatus
 
 HELMET_VERSION = "^8.0.0"
@@ -255,10 +260,56 @@ def plan_fixes(
         if updated is not None:
             rel = files.set(manifest, updated)
             plan.changes.append(Change("helmet", rel, f'"helmet": "{HELMET_VERSION}" added'))
+    for path in python_files(root, exclude):
+        new, fixes = fix_python.fix_python_source(files.get(path), path.name)
+        if fixes:
+            rel = files.set(path, new)
+            plan.changes += [Change(fx.fixer, rel, fx.summary) for fx in fixes]
+    findings = list(findings)
     _plan_bumps(root, findings, files, plan)
+    _plan_pip_bumps(root, findings, files, plan)
     if any(c.path.endswith("package.json") for c in plan.changes):
         plan.notes.append("package.json changed: run `npm install` to update the lockfile")
+    if any(c.fixer == "dependency-bump" and "requirements" in c.path for c in plan.changes):
+        plan.notes.append("requirements changed: run `pip install -r <file>` to upgrade")
+    if any(c.fixer == "tls-verify" for c in plan.changes):
+        plan.notes.append(
+            "verify=False removed: a server with a self-signed certificate now needs "
+            '`verify="/path/to/ca.pem"` instead'
+        )
     return plan
+
+
+def _plan_pip_bumps(root: Path, findings: Iterable[Finding], files: _Files, plan: FixPlan) -> None:
+    wanted: dict[Path, dict[str, str]] = {}  # requirements file -> normalized name -> version
+    for f in findings:
+        loc = f.location
+        if (
+            f.category is not Category.DEPENDENCY
+            or f.status not in (FindingStatus.NEW, FindingStatus.EXISTING)
+            or not (loc.package and loc.version and loc.fixed_version and loc.path)
+            or not fix_python.is_pip_finding(loc.ecosystem)
+        ):
+            continue
+        manifest = root / loc.path
+        if not (manifest.is_file() and manifest.name.startswith("requirements")):
+            continue  # poetry.lock / Pipfile.lock / uv.lock: upgrade with the tool instead
+        target = fix_target(loc.version, loc.fixed_version)
+        if target is None:
+            continue
+        per_file = wanted.setdefault(manifest, {})
+        name = fix_python.normalize(loc.package)
+        previous = per_file.get(name)
+        if previous is None or (_vtuple(target) or ()) > (_vtuple(previous) or ()):
+            per_file[name] = target
+    for manifest, versions in sorted(wanted.items()):
+        new, changed = fix_python.bump_requirements(files.get(manifest), versions)
+        if changed:
+            rel = files.set(manifest, new)
+            plan.changes += [Change("dependency-bump", rel, line) for line in changed]
+        elif "--hash" in files.get(manifest):
+            rel = manifest.relative_to(root).as_posix()
+            plan.notes.append(f"{rel}: uses --hash, so versions were not bumped")
 
 
 def _plan_bumps(root: Path, findings: Iterable[Finding], files: _Files, plan: FixPlan) -> None:

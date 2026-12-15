@@ -180,7 +180,7 @@ Open **Projects** and click the demo project.
 1. **Trend:** scan the demo twice. **Expect:** a trend chart. With only one scan you'll see
    *"Scan again to build a trend chart."*
 2. **Detected HTTP routes:**
-   - lists the Express/Next.js routes (method, path, file, line, middleware);
+   - lists the Express, Fastify, Koa, NestJS, Next.js, Flask, FastAPI, Django, aiohttp and Tornado routes (method, path, file, line, middleware);
    - filter to routes with **no auth check found**.
 3. **.flawxignore:**
    - the ignore you added in step 5 is listed with its reason and expiry;
@@ -192,6 +192,9 @@ Open **Projects** and click the demo project.
 5. **Generate fix patch:**
    - **Expect:** a **Mechanical fix patch preview** (a diff) with **Copy patch** and
      **Download** buttons.
+   - Fixes it can make: Helmet and cookie flags for Express; `yaml.safe_load`, removing
+     `verify=False`, env-driven debug mode and cookie flags for Python; dependency version bumps
+     in `package.json` and `requirements.txt`.
    - FlawX never edits your files. To apply the patch yourself: `git apply flawx-fix.patch`.
 
 ## 11. Watch mode (auto re-scan on save)

@@ -1,0 +1,39 @@
+rules:
+  - id: fx-py-035-non-constant-time-compare
+    languages: [python]
+    severity: INFO
+    message: >-
+      A secret value (signature, HMAC, token or API key) is compared with `==` / `!=`. The
+      comparison stops at the first different character, which can leak the value through timing.
+    patterns:
+      - pattern-either:
+          - pattern: $A == $B
+          - pattern: $A != $B
+      - pattern-not: $A == "..."
+      - pattern-not: $A != "..."
+      - pattern-not: $A == None
+      - pattern-not: $A != None
+      - pattern-not: $A == $O.$M(...)
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $X == $B
+                  - pattern: $X != $B
+                  - pattern: $A == $X
+                  - pattern: $A != $X
+              - metavariable-regex:
+                  metavariable: $X
+                  regex: (?i)^([\w.]*\.)?(signature|sig|hmac|hmac_digest|expected_(token|sig|signature|hmac)|api_?key|webhook_secret|csrf_token)$
+    metadata:
+      flawx-check-id: FX-PY-035
+      flawx-profile: S
+      flawx-category: crypto
+      flawx-severity: low
+      cwe: ["CWE-208: Observable Timing Discrepancy"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      confidence: LOW
+      remediation: >-
+        Compare secrets with `hmac.compare_digest(a, b)` (or `secrets.compare_digest`), which takes
+        the same time no matter where the values differ.
+      references:
+        - https://docs.python.org/3/library/hmac.html#hmac.compare_digest

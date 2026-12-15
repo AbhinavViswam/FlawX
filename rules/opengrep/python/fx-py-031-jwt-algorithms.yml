@@ -1,0 +1,27 @@
+rules:
+  - id: fx-py-031-jwt-algorithms
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A JWT is decoded without an explicit `algorithms` allow-list, or the list allows `none`.
+      Depending on the library, an attacker can switch the algorithm and forge tokens.
+    pattern-either:
+      - patterns:
+          - pattern: jwt.decode($TOKEN, $KEY, ...)
+          - pattern-not: jwt.decode(..., algorithms=$ALGS, ...)
+          - pattern-not: jwt.decode(..., verify=False, ...)
+          - pattern-not: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+      - pattern: 'jwt.decode(..., algorithms=[..., "none", ...], ...)'
+    metadata:
+      flawx-check-id: FX-PY-031
+      flawx-profile: S
+      flawx-category: auth
+      flawx-severity: high
+      cwe: ["CWE-347: Improper Verification of Cryptographic Signature"]
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Pass the exact algorithms you issue tokens with: `jwt.decode(token, key, algorithms=["HS256"])`.
+        Never include `none`, and don't mix HMAC and RSA algorithms for the same key.
+      references:
+        - https://pyjwt.readthedocs.io/en/stable/algorithms.html

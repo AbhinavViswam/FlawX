@@ -1,0 +1,45 @@
+rules:
+  - id: fx-py-044-mass-assignment
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A model is created or updated from the whole request body. Users can set fields they
+      shouldn't, such as `is_admin`, `role` or `owner_id` (mass assignment).
+    pattern-either:
+      - pattern: $F(..., **flask.request.$ATTR, ...)
+      - pattern: $F(..., **flask.request.get_json(...), ...)
+      - pattern: $F(..., **$REQ.POST, ...)
+      - pattern: $F(..., **$REQ.POST.dict(), ...)
+      - pattern: $F(..., **$REQ.data, ...)
+      - pattern: $F(..., **json.loads($REQ.body), ...)
+      - patterns:
+          - pattern-inside: |
+              for $K, $V in $D.items():
+                ...
+          - pattern: setattr($OBJ, $K, $V)
+          - metavariable-pattern:
+              metavariable: $D
+              pattern-either:
+                - pattern: flask.request.$ATTR
+                - pattern: flask.request.get_json(...)
+                - pattern: $REQ.POST
+                - pattern: $REQ.data
+      - patterns:
+          - pattern-inside: |
+              class $META:
+                ...
+          - pattern: fields = "__all__"
+    metadata:
+      flawx-check-id: FX-PY-044
+      flawx-profile: S
+      flawx-category: access-control
+      flawx-severity: medium
+      cwe: ["CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"]
+      owasp: ["A08:2021 - Software and Data Integrity Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Copy only allowed fields: validate the body with a schema (Pydantic model, DRF serializer
+        or form) that lists writable fields, and set `fields = [...]` explicitly instead of
+        `"__all__"` on ModelForms and serializers.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html

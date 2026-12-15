@@ -57,3 +57,42 @@ app.get("/ok-constant", (req, res) => {
   const data = fs.readFileSync(path.join(__dirname, "public", "index.html"), "utf8");
   res.send(data);
 });
+
+// --- Fastify, Koa and NestJS input styles (FX-111) ---
+fastify.get("/fastify-file", async (request, reply) => {
+  // ruleid: fx-js-005-path-traversal
+  return fs.readFileSync("uploads/" + request.query.name);
+});
+
+router.get("/koa-file/:name", async (ctx) => {
+  // ruleid: fx-js-005-path-traversal
+  ctx.body = fs.createReadStream(path.join("uploads", ctx.params.name));
+});
+
+router.post("/koa-upload", async (ctx) => {
+  // ruleid: fx-js-005-path-traversal
+  fs.writeFileSync("uploads/" + ctx.request.body.filename, "x");
+});
+
+@Controller("files")
+export class FilesController {
+  @Get(":name")
+  read(@Param("name") name: string, @Query() query: any) {
+    // ruleid: fx-js-005-path-traversal
+    const a = fs.readFileSync("uploads/" + name);
+    // ruleid: fx-js-005-path-traversal
+    const b = fs.readFileSync(query.file);
+    return [a, b];
+  }
+
+  @Get("safe/:name")
+  safe(@Param("name") name: string) {
+    // ok: fx-js-005-path-traversal
+    return fs.readFileSync(path.join("uploads", path.basename(name)));
+  }
+
+  helper(name: string) {
+    // ok: fx-js-005-path-traversal
+    return fs.readFileSync("uploads/" + name);
+  }
+}

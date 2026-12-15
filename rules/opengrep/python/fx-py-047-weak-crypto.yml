@@ -1,0 +1,37 @@
+rules:
+  - id: fx-py-047-weak-crypto
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A broken or weak cipher or mode is used (DES, 3DES, RC4, Blowfish, ECB mode, or a fixed IV).
+      Encrypted data can be decrypted or patterns in it revealed.
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: Crypto.Cipher.$ALG.new(...)
+              - pattern: Cryptodome.Cipher.$ALG.new(...)
+              - pattern: cryptography.hazmat.primitives.ciphers.algorithms.$ALG(...)
+          - metavariable-regex:
+              metavariable: $ALG
+              regex: ^(DES|DES3|TripleDES|ARC2|ARC4|Blowfish|XOR|CAST|CAST5|IDEA|SEED)$
+      - pattern: Crypto.Cipher.AES.new($K, Crypto.Cipher.AES.MODE_ECB, ...)
+      - pattern: Cryptodome.Cipher.AES.new($K, Cryptodome.Cipher.AES.MODE_ECB, ...)
+      - pattern: cryptography.hazmat.primitives.ciphers.modes.ECB(...)
+      - pattern: Crypto.Cipher.AES.new($K, $MODE, b"...", ...)
+      - pattern: Crypto.Cipher.AES.new($K, $MODE, iv=b"...", ...)
+      - pattern: cryptography.hazmat.primitives.ciphers.modes.CBC(b"...")
+    metadata:
+      flawx-check-id: FX-PY-047
+      flawx-profile: S
+      flawx-category: crypto
+      flawx-severity: medium
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      owasp: ["A02:2021 - Cryptographic Failures"]
+      confidence: MEDIUM
+      remediation: >-
+        Use authenticated encryption with a random nonce: `cryptography`'s `Fernet` or
+        `AESGCM(key).encrypt(os.urandom(12), data, aad)`. Never use ECB, DES/3DES/RC4/Blowfish, or
+        a hard-coded IV.
+      references:
+        - https://cryptography.io/en/latest/fernet/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html

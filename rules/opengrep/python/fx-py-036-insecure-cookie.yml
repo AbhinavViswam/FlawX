@@ -1,0 +1,49 @@
+rules:
+  - id: fx-py-036-insecure-cookie
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A cookie is set without `secure=True` and `httponly=True`, or the session/CSRF cookie flags
+      are switched off in settings. The cookie can leak over plain HTTP or be read by injected
+      scripts.
+    pattern-either:
+      - patterns:
+          - pattern: $RESP.set_cookie(...)
+          - pattern-not: $RESP.set_cookie(..., secure=True, httponly=True, ...)
+          - pattern-not: $RESP.set_cookie(..., max_age=0, ...)
+          - pattern-not: $RESP.set_cookie(..., expires=0, ...)
+      - patterns:
+          - pattern-either:
+              - pattern: self.set_secure_cookie(...)
+              - pattern: self.set_signed_cookie(...)
+          - pattern-not: self.set_secure_cookie(..., secure=True, httponly=True, ...)
+          - pattern-not: self.set_signed_cookie(..., secure=True, httponly=True, ...)
+      - patterns:
+          - pattern-either:
+              - pattern: $NAME = False
+              - pattern: $APP.config[$KEY] = False
+          - pattern-either:
+              - patterns:
+                  - pattern: $NAME = False
+                  - metavariable-regex:
+                      metavariable: $NAME
+                      regex: ^(SESSION_COOKIE_SECURE|SESSION_COOKIE_HTTPONLY|CSRF_COOKIE_SECURE|REMEMBER_COOKIE_SECURE|REMEMBER_COOKIE_HTTPONLY)$
+              - patterns:
+                  - pattern: $APP.config[$KEY] = False
+                  - metavariable-regex:
+                      metavariable: $KEY
+                      regex: ^["'](SESSION_COOKIE_SECURE|SESSION_COOKIE_HTTPONLY|REMEMBER_COOKIE_SECURE|REMEMBER_COOKIE_HTTPONLY)["']$
+    metadata:
+      flawx-check-id: FX-PY-036
+      flawx-profile: Q
+      flawx-category: session
+      flawx-severity: medium
+      cwe: ["CWE-614: Sensitive Cookie in HTTPS Session Without 'Secure' Attribute"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: MEDIUM
+      remediation: >-
+        Set cookies with `secure=True, httponly=True, samesite="Lax"`. In Django set
+        `SESSION_COOKIE_SECURE = True` and `CSRF_COOKIE_SECURE = True`; in Flask set
+        `SESSION_COOKIE_SECURE = True` (HttpOnly is on by default, keep it).
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies

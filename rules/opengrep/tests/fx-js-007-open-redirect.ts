@@ -57,3 +57,28 @@ app.get("/ok-constant", (req, res) => {
   // ok: fx-js-007-open-redirect
   res.redirect("/login");
 });
+
+// --- Fastify, Koa and NestJS input styles (FX-111) ---
+fastify.get("/fastify-login", async (request, reply) => {
+  // ruleid: fx-js-007-open-redirect
+  return reply.redirect(request.query.next);
+});
+
+router.get("/koa-login", async (ctx) => {
+  // ruleid: fx-js-007-open-redirect
+  ctx.redirect(ctx.query.next);
+});
+
+router.get("/koa-home", async (ctx) => {
+  // ok: fx-js-007-open-redirect
+  ctx.redirect("/home");
+});
+
+@Controller("auth")
+export class AuthController {
+  @Get("done")
+  done(@Query("next") next: string, @Res() res: Response) {
+    // ruleid: fx-js-007-open-redirect
+    return res.redirect(next);
+  }
+}

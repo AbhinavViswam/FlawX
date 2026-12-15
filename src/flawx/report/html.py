@@ -34,7 +34,8 @@ NOT_COVERED_BY_DESIGN = (
     "Business-logic flaws (e.g. paying a negative amount, skipping a workflow step).",
     "Authorization rules that need knowledge of your users and roles, unless the access-control "
     "tests ran with credentials (deep profile).",
-    "Code paths and pages the scanners never reached, and languages other than JS/TS.",
+    "Code paths and pages the scanners never reached, and code in languages other than "
+    "JS/TS and Python (dependencies, secrets and URL checks still apply).",
     "Infrastructure outside the scanned targets (cloud settings, DNS, email, third-party "
     "services).",
     "New vulnerabilities not yet in the tools' rules or advisory databases.",

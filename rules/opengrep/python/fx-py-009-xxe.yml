@@ -1,0 +1,28 @@
+rules:
+  - id: fx-py-009-xxe
+    languages: [python]
+    severity: ERROR
+    message: >-
+      XML is parsed with external entities enabled. A crafted document can read local files or
+      make the server send requests (XML external entity, XXE).
+    pattern-either:
+      - pattern: lxml.etree.XMLParser(..., resolve_entities=True, ...)
+      - pattern: lxml.etree.XMLParser(..., no_network=False, ...)
+      - pattern: $P.setFeature(xml.sax.handler.feature_external_ges, True)
+      - pattern: $P.setFeature(xml.sax.handler.feature_external_pes, True)
+      - pattern: $P.setFeature("http://xml.org/sax/features/external-general-entities", True)
+    metadata:
+      flawx-check-id: FX-PY-009
+      flawx-profile: S
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-611: Improper Restriction of XML External Entity Reference"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: HIGH
+      remediation: >-
+        Parse untrusted XML with `defusedxml` (e.g. `defusedxml.ElementTree.fromstring`), or create
+        the lxml parser with `resolve_entities=False, no_network=True`. Don't turn on external
+        entity features.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html
+        - https://pypi.org/project/defusedxml/

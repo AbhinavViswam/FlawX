@@ -1,0 +1,104 @@
+rules:
+  - id: fx-py-010-regex-dos
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A regular expression is built from user input. A crafted pattern can make matching take
+      exponential time and block the worker (ReDoS), or change what the check matches.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.$ATTR
+          - pattern: flask.request.$ATTR.get(...)
+          - pattern: flask.request.$ATTR[...]
+          - pattern: flask.request.get_json(...)
+          - pattern: flask.request.get_data(...)
+          - pattern: $REQ.GET
+          - pattern: $REQ.POST
+          - pattern: $REQ.GET.get(...)
+          - pattern: $REQ.POST.get(...)
+          - pattern: $REQ.GET[...]
+          - pattern: $REQ.POST[...]
+          - pattern: $REQ.query_params
+          - pattern: $REQ.query_params.get(...)
+          - pattern: $REQ.query_params[...]
+          - pattern: $REQ.path_params[...]
+          - patterns:
+              - pattern-either:
+                  - pattern: $AREQ.match_info
+                  - pattern: $AREQ.match_info[...]
+                  - pattern: $AREQ.match_info.get(...)
+                  - pattern: $AREQ.query
+                  - pattern: $AREQ.query[...]
+                  - pattern: $AREQ.query.get(...)
+                  - pattern: $AREQ.rel_url.query
+                  - pattern: await $AREQ.post()
+                  - pattern: await $AREQ.json()
+                  - pattern: await $AREQ.text()
+              - metavariable-regex:
+                  metavariable: $AREQ
+                  regex: ^(request|req)$
+          - pattern: self.get_argument(...)
+          - pattern: self.get_arguments(...)
+          - pattern: self.get_query_argument(...)
+          - pattern: self.get_query_arguments(...)
+          - pattern: self.get_body_argument(...)
+          - pattern: self.get_body_arguments(...)
+          - pattern: self.request.body
+          - pattern: self.request.arguments
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        def $TM(self, ..., $TPARAM, ...):
+                          ...
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        async def $TM(self, ..., $TPARAM, ...):
+                          ...
+              - metavariable-regex:
+                  metavariable: $TBASE
+                  regex: ^(tornado\.web\.)?\w*Handler$
+              - metavariable-regex:
+                  metavariable: $TM
+                  regex: ^(get|post|put|patch|delete|head|options)$
+              - pattern: $TPARAM
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      def $FUNC(..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      async def $FUNC(..., $PARAM, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route)$
+              - pattern: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern: re.$F($P, ...)
+          - metavariable-regex:
+              metavariable: $F
+              regex: ^(compile|match|search|fullmatch|findall|finditer|sub|subn|split)$
+          - focus-metavariable: $P
+    pattern-sanitizers:
+      - pattern: re.escape(...)
+    metadata:
+      flawx-check-id: FX-PY-010
+      flawx-profile: S
+      flawx-category: injection
+      flawx-severity: medium
+      cwe: ["CWE-1333: Inefficient Regular Expression Complexity"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Escape user input with `re.escape()` before putting it into a pattern, or use plain string
+        operations (`in`, `startswith`). If users must supply patterns, use a linear-time engine
+        such as `google-re2` and limit the pattern length.
+      references:
+        - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS

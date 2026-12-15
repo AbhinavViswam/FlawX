@@ -173,14 +173,15 @@ python -c "import json,sys; s=json.load(open(sys.argv[1],encoding='utf-8')); pri
 ## 7. Other useful commands
 
 ```bash
-flawx routes C:\code\my-app -u --json   # Express/Next.js routes with no auth check found (JSON)
+flawx routes C:\code\my-app -u --json   # routes (Express/Fastify/Koa/NestJS/Next.js/Flask/FastAPI/Django/aiohttp/Tornado) with no auth check (JSON)
 flawx fix C:\code\my-app                # writes .flawx/flawx-fix.patch; never edits files
 flawx watch C:\code\my-app -p quick     # re-scan on every save (Ctrl+C to stop; for humans)
 flawx ui                                # dashboard at http://127.0.0.1:7878 (for humans)
 ```
 
-- **Fix patch:** `flawx fix` writes safe, mechanical fixes as a patch, such as dependency version
-  bumps. Show the patch; the user applies it with `git apply .flawx/flawx-fix.patch`.
+- **Fix patch:** `flawx fix` writes safe, mechanical fixes as a patch: dependency version bumps
+  (package.json, requirements.txt), cookie flags, helmet (Express), `yaml.safe_load`, removing
+  `verify=False`, env-driven debug mode (Python). Show the patch; the user applies it with `git apply .flawx/flawx-fix.patch`.
 - **Ignoring findings:** add a line to `<project>/.flawxignore`, but only if the user accepts the
   risk, and always with a reason:
   `FX-JS-032  test/**  reason="fake keys used by tests"  expires=2027-03-31`.

@@ -18,6 +18,14 @@ rules:
           - pattern: ctx.request.body
           - pattern: ctx.query
           - pattern: ctx.params
+          - pattern: ctx.request.query
+          - patterns:
+              - pattern-inside: |
+                  class $NESTC { ... $NESTM(..., @$NESTDEC(...) $NESTP, ...) { ... } }
+              - metavariable-regex:
+                  metavariable: $NESTDEC
+                  regex: ^(Query|Body|Param|Params|Headers|Req|Request)$
+              - pattern: $NESTP
     pattern-sanitizers:
       - pattern-either:
           - pattern: String(...)

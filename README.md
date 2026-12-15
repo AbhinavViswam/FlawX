@@ -14,24 +14,27 @@ flawx scan --url http://localhost:3000      # passive web checks + ZAP baseline 
 flawx ui                                    # local dashboard at http://127.0.0.1:7878
 ```
 
-- **Code (SAST):** FlawX's own JS/TS rules for injection, XSS, SSRF, auth/JWT mistakes and Next.js pitfalls (engine: Opengrep)
+- **Code (SAST):** FlawX's own rules for JS/TS (Express, Fastify, Koa, NestJS, Next.js, React) and Python (Django, Flask, FastAPI, aiohttp, Tornado): injection, XSS, SSRF, deserialization, auth/JWT mistakes, secrets, TLS and framework pitfalls (engine: Opengrep)
 - **Dependencies:** known CVEs plus malicious packages (Trivy, osv-scanner)
 - **Secrets:** API keys and tokens in files and git history (Gitleaks)
 - **Running app (DAST):** headers, TLS, cookies, CORS, exposed files, source maps, plus ZAP and Nuclei
 - **One report:** deduplicated, graded A–F, with plain-English fixes. Output as HTML, JSON, SARIF or Markdown.
 
-First supported stack: **JavaScript/TypeScript** (Node, Express, Next.js, React).
+Code rules: **JavaScript/TypeScript** (Node, Express, Fastify, Koa, NestJS, Next.js, React) and
+**Python** (Django, Flask, FastAPI, aiohttp, Tornado). Dependency (npm, PyPI and every ecosystem Trivy/osv-scanner read), secret,
+Dockerfile and URL checks work for any language.
 
 ## Scanning a project (works now)
 ```bash
 flawx doctor                                  # check that opengrep, gitleaks and trivy are found
-flawx routes ./my-app -u                      # Express/Next.js routes with no auth check found
+flawx routes ./my-app -u                      # routes with no auth check (Express, Fastify, Koa, NestJS, Next.js, Flask, FastAPI, Django, aiohttp, Tornado)
 flawx watch ./my-app                          # re-scan (quick) on every save; shows new/fixed findings
 flawx fix ./my-app                            # safe fixes as .flawx/flawx-fix.patch (never edits; `git apply` it)
 flawx scan . --image myapp:latest             # also scan a local container image (never pulled)
 flawx scan ./my-app                           # standard profile, HTML + JSON reports in ./my-app/.flawx/
 flawx scan ./my-app -p quick -f sarif         # quick profile, SARIF for GitHub code scanning
 flawx scan ./my-app --fail-on critical        # CI: only fail on critical findings
+flawx scan demo/vulnerable-flask              # try it on the bundled vulnerable Python demo
 ```
 Options: `--profile/-p quick|standard|deep`, `--config/-c FILE`, `--format/-f html|json|sarif|markdown|badge` (`markdown` writes `flawx-summary.md`, a PR-comment summary of new findings; `badge` writes `flawx-badge.svg`, a grade badge for your README)
 (repeatable), `--output/-o DIR`, `--fail-on SEVERITY`, `--url URL`, `--i-own-this`, `--no-save`,

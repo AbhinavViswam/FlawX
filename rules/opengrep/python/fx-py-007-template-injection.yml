@@ -1,0 +1,34 @@
+rules:
+  - id: fx-py-007-template-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A template is compiled from a non-constant string. If it contains user input, an attacker
+      can run code on the server through template syntax such as `{{ ... }}` (server-side template
+      injection).
+    patterns:
+      - pattern-either:
+          - pattern: flask.render_template_string($T, ...)
+          - pattern: jinja2.Template($T, ...)
+          - pattern: $ENV.from_string($T, ...)
+          - pattern: django.template.Template($T, ...)
+          - pattern: mako.template.Template($T, ...)
+      - pattern-not: $F("...", ...)
+      - pattern-not: $O.$F("...", ...)
+      - metavariable-regex:
+          metavariable: $T
+          regex: ^(?![A-Z][A-Z0-9_]*$)
+    metadata:
+      flawx-check-id: FX-PY-007
+      flawx-profile: Q
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-1336: Improper Neutralization of Special Elements Used in a Template Engine"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Keep templates in files and pass user data as variables: `render_template("page.html",
+        name=name)` or `render_template_string(FIXED_TEMPLATE, name=name)`. Never build the template
+        text itself from user input.
+      references:
+        - https://portswigger.net/web-security/server-side-template-injection

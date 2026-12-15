@@ -1,0 +1,134 @@
+rules:
+  - id: fx-py-004-path-traversal
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A file path built from user input is opened, sent or deleted without a containment check.
+      An attacker can use `../` to read or change files outside the intended folder (path traversal).
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: flask.request.$ATTR
+          - pattern: flask.request.$ATTR.get(...)
+          - pattern: flask.request.$ATTR[...]
+          - pattern: flask.request.get_json(...)
+          - pattern: flask.request.get_data(...)
+          - pattern: $REQ.GET
+          - pattern: $REQ.POST
+          - pattern: $REQ.GET.get(...)
+          - pattern: $REQ.POST.get(...)
+          - pattern: $REQ.GET[...]
+          - pattern: $REQ.POST[...]
+          - pattern: $REQ.query_params
+          - pattern: $REQ.query_params.get(...)
+          - pattern: $REQ.query_params[...]
+          - pattern: $REQ.path_params[...]
+          - patterns:
+              - pattern-either:
+                  - pattern: $AREQ.match_info
+                  - pattern: $AREQ.match_info[...]
+                  - pattern: $AREQ.match_info.get(...)
+                  - pattern: $AREQ.query
+                  - pattern: $AREQ.query[...]
+                  - pattern: $AREQ.query.get(...)
+                  - pattern: $AREQ.rel_url.query
+                  - pattern: await $AREQ.post()
+                  - pattern: await $AREQ.json()
+                  - pattern: await $AREQ.text()
+              - metavariable-regex:
+                  metavariable: $AREQ
+                  regex: ^(request|req)$
+          - pattern: self.get_argument(...)
+          - pattern: self.get_arguments(...)
+          - pattern: self.get_query_argument(...)
+          - pattern: self.get_query_arguments(...)
+          - pattern: self.get_body_argument(...)
+          - pattern: self.get_body_arguments(...)
+          - pattern: self.request.body
+          - pattern: self.request.arguments
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        def $TM(self, ..., $TPARAM, ...):
+                          ...
+                  - pattern-inside: |
+                      class $TH(..., $TBASE, ...):
+                        ...
+                        async def $TM(self, ..., $TPARAM, ...):
+                          ...
+              - metavariable-regex:
+                  metavariable: $TBASE
+                  regex: ^(tornado\.web\.)?\w*Handler$
+              - metavariable-regex:
+                  metavariable: $TM
+                  regex: ^(get|post|put|patch|delete|head|options)$
+              - pattern: $TPARAM
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      def $FUNC(..., $PARAM, ...):
+                        ...
+                  - pattern-inside: |
+                      @$APP.$ROUTE(...)
+                      async def $FUNC(..., $PARAM, ...):
+                        ...
+              - metavariable-regex:
+                  metavariable: $ROUTE
+                  regex: ^(route|get|post|put|patch|delete|api_route)$
+              - pattern: $PARAM
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($P, ...)
+              - pattern: io.open($P, ...)
+              - pattern: flask.send_file($P, ...)
+              - pattern: os.remove($P)
+              - pattern: os.unlink($P)
+              - pattern: shutil.rmtree($P, ...)
+              - pattern: shutil.copy($P, ...)
+              - pattern: shutil.copyfile($P, ...)
+              - pattern: starlette.responses.FileResponse($P, ...)
+              - pattern: fastapi.responses.FileResponse($P, ...)
+              - pattern: aiohttp.web.FileResponse($P, ...)
+          - focus-metavariable: $P
+      - patterns:
+          - pattern-either:
+              - pattern: pathlib.Path(...).$METHOD(...)
+              - pattern: ($BASE / $X).$METHOD(...)
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          $V = pathlib.Path(...)
+                          ...
+                      - pattern-inside: |
+                          $V = $BASE / $X
+                          ...
+                  - pattern: $V.$METHOD(...)
+          - pattern: $R.$METHOD(...)
+          - metavariable-regex:
+              metavariable: $METHOD
+              regex: ^(read_text|read_bytes|write_text|write_bytes|open|unlink|rmdir|rename|replace)$
+          - focus-metavariable: $R
+    pattern-sanitizers:
+      - pattern-either:
+          - pattern: werkzeug.utils.secure_filename(...)
+          - pattern: os.path.basename(...)
+          - pattern: werkzeug.security.safe_join(...)
+          - pattern: flask.safe_join(...)
+    metadata:
+      flawx-check-id: FX-PY-004
+      flawx-profile: S
+      flawx-category: path-traversal
+      flawx-severity: high
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: MEDIUM
+      remediation: >-
+        Serve user-chosen files with `flask.send_from_directory()` or `werkzeug.security.safe_join()`,
+        or resolve the path and check it stays inside the base folder:
+        `p = (BASE / name).resolve(); p.relative_to(BASE.resolve())`. Use `secure_filename()` for names.
+      references:
+        - https://owasp.org/www-community/attacks/Path_Traversal

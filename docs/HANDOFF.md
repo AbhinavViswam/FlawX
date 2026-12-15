@@ -1543,3 +1543,130 @@ human reviews the look before FX-085..FX-092 start.
 **New deps / pinned tool versions:** None.
 **Gotchas:** None.
 **Next:** Restart `flawx ui` and visit `/guide`.
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-097, FX-098 (M8: Python support)
+**Done:**
+- Human asked for more languages; chose **Python first, done well** (PHP/Go/Java added as todo FX-101..103). New milestone M8 in TASKS.md, ADR-027 (one Opengrep rule pack per language).
+- FX-097: `rules/opengrep/python/` with **30 rules FX-PY-001..049** (12 Q, 18 S) for Django/Flask/FastAPI: SQLi, command/code injection, path traversal, SSRF, open redirect, SSTI, unsafe deserialization, XXE, ReDoS, Jinja autoescape, `mark_safe`/`Markup`, reflected XSS, JWT no-verify / no `algorithms`, hardcoded `SECRET_KEY` (captures `$SECRET`, masked by the parser), weak password hashing, `random` tokens, timing-unsafe compare, insecure cookies, CORS `*`+credentials, debug mode, `ALLOWED_HOSTS=["*"]`, exception details to client, mass assignment, CSRF off, TLS verify off, weak crypto, secrets logged, upload under client filename. Each has an annotated `rules/opengrep/tests/fx-py-*.py` (`# ruleid:` / `# ok:`). CHECKS.md section A6.
+- Taint rules share one source list (Flask `request.*`, Django `request.GET/POST`, Starlette `query_params`/`path_params`, parameters of `@app.route/get/post/...` handlers). FX-PY-006/022 use `taint_assume_safe_functions: true` (direct flows only).
+- Precision pass: ran the pack over FlawX's own `src/` (85 files): 29 hits → 2 (both intentional: `checks/web/tls.py` disables verification on purpose to inspect certificates). Fixes, each with a new `# ok:` test: `Path(x)` alone is not a sink (only `.read_text()` etc. on `Path(...)`/`base / x` receivers), relative `"/..."` redirects ignored, FX-PY-043 only for `except Exception/BaseException`, `executescript` (migrations) not an SQL sink, `digest`/`mac` names not treated as secrets.
+- `tests/unit/test_rules_opengrep.py` is now multi-language (`LANGUAGE_PACKS`: allowed `languages:`, comment marker, ID prefixes; unknown language folders fail; `opengrep test` integration test per pack).
+- FX-098: new `src/flawx/checks/code/python_deps.py`, called from `project_hygiene.run()` (lazy import to avoid a cycle): FX-DEP-004 for unpinned `requirements*.txt` / `requirements/*.txt` and `pyproject.toml`/`Pipfile` without `poetry.lock`/`uv.lock`/`pdm.lock`/`pylock*.toml`/`Pipfile.lock` (in its folder or a parent; a fully pinned requirements file next to pyproject counts); FX-DEP-006 PyPI typosquats (PEP 503 names, ~230 popular packages incl. legit near-twins like scipy/scapy/scrapy, psycopg/psycopg2) in standard/deep only. Coverage note now also counts Python manifests. Tests: `tests/unit/test_python_deps.py`.
+- Docs: README (code rules now JS/TS + Python), AGENTS.md (section 1, `opengrep test` command for python, rule-test comment markers + language folders + anchored `metavariable-regex` gotcha), PLAN roadmap M7/M8 rows, CHECKS A6 + FX-DEP-004/006 wording, HTML report "not covered" line, Opengrep tool purpose text.
+- Other: `pyproject.toml` ruff `extend-exclude = ["rules/opengrep/tests"]` (deliberately vulnerable samples); `test_demo_app` quick-check coverage now excludes `FX-PY-*` (a JS demo can't show them; Python demo is FX-099).
+**In progress / unfinished:** None. Not done (todo tasks): FX-099 Python demo app, FX-100 Flask/Django/FastAPI route map, FX-101..103 PHP/Go/Java packs. `flawx fix`, reachability and `flawx routes` remain JS-only.
+**Checks:** ruff ✅ · format ✅ · mypy ✅ · pytest ✅ (1268 passed, 12 deselected) · `pytest -m integration` for rule packs + Express demo ✅ (Opengrep 2.1.0 from `tools/`) · `opengrep test` python 30/30, javascript 40/40.
+**New deps / pinned tool versions:** None (stdlib `tomllib`). Opengrep 2.1.0.
+**Gotchas:** Opengrep `metavariable-regex` is left-anchored (`re.match`): `(token)` does not match `reset_token`; use `^.*(token)`. `metavariable-pattern` cannot take `$...ARGS` (internal error); match one argument `$ARG` instead. `metavariable-regex` on a metavariable that one `pattern-either` branch doesn't bind silently drops that branch (e.g. `print(...)` with `$L`): put the regex inside the branch. Python and JS rule tests can share `rules/opengrep/tests/`; `opengrep test --config <one language folder>` ignores other languages' files.
+**Next:** FX-099 (Python demo app + expected findings + integration test), so the Python rules get the same end-to-end coverage as the Express demo and can be shown in the dashboard demo flow.
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-097 end-to-end test + fix
+**Done:** Human asked to test the Python support. Built a throwaway project outside the repo (Flask app, FastAPI app, Django settings/views, unpinned `requirements.txt` with a typosquat and old `requests`/`pyyaml`, `pyproject.toml` without lock; 29 planted lines, 9 safe look-alikes) and ran real `flawx scan -p standard` with Opengrep 2.1.0, Gitleaks 8.30.1 and Trivy 0.77.0 from `tools/`. Result: 28/29 planted lines found on the right line, 0 safe lines flagged, Trivy reported 7 PyPI CVEs, FX-DEP-004 ×2 and FX-DEP-006 (`reqeusts`) found, secrets masked in JSON and HTML. Quick profile ran only Q rules, no typosquat check. **Bug fixed:** FX-PY-045 used `(?m)^\s*@csrf_exempt`; `\s` also matches newlines, so the finding started on the blank line above the decorator. Now `^[ \t]*`. (The rule test missed it because a comment line sits directly above the decorator.)
+**In progress / unfinished:** None. New todo FX-104 (osv-scanner binary not used: version shows `?`, unrelated to this work).
+**Checks:** pytest ✅ (1268 passed) · rule-pack + demo integration ✅ · `opengrep test` python 30/30.
+**New deps / pinned tool versions:** None.
+**Gotchas:** In `pattern-regex` never start with `^\s*` under `(?m)`; use `^[ \t]*`.
+**Next:** FX-099 (Python demo app with `expected-findings.json`), which would also turn this manual test into an automated one.
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-099
+**Done:**
+- New `demo/vulnerable-flask/`: deliberately vulnerable Flask shop (`app.py`, `auth.py` blueprint, `config.py`, `legacy/reports.py` (not imported; needs pycryptodome), `templates/hello.html`, `requirements.txt` with unpinned `flask`), README with the safety warning, a table of what's planted, the fake secrets (`flawx-demo-fake-{flask,config,jwt}-secret`) and how to scan/run it. Binds `127.0.0.1:5000` only.
+- `expected-findings.json` (same format as the Express demo): 33 Opengrep findings covering **29 of the 30 FX-PY rules** (all 12 Q + every S rule that applies to Flask) and FX-DEP-004; `not_demonstrable`: FX-PY-042 (Django-only), FX-DEP-006 (we won't list a typosquat name in an installable requirements file). Includes safe look-alikes (parameterized SQL, `render_template`).
+- `tests/unit/test_demo_flask.py` (40 tests): every FX-PY check planted or excused, every Q check planted, snippets exist, localhost-only, secrets fake + listed in README, project-hygiene finds exactly the expected finding (unit, no tools); integration: Opengrep finds **exactly** the expected findings (all rules) and exactly the Q subset with `--profile quick`. Mutation-checked: removing a planted bug and adding an unplanned one both fail the test.
+- **Rule fix:** FX-PY-032 now sets `options: constant_propagation: false`; before, a hardcoded `JWT_SECRET` was reported 3 times (definition + every `jwt.encode/decode` using it). New `# ok:` case in the rule test.
+- Full `flawx scan demo/vulnerable-flask` (Opengrep, Gitleaks, Trivy 0.77.0): grade F, 55 findings (33 code, 1 FX-DEP-004, 21 Trivy CVEs in the pinned packages), no fake secret unmasked in JSON/HTML.
+- Other: ruff `extend-exclude` also covers `demo/vulnerable-flask`; `.gitignore` ignores its `shop.db`, `uploads/`, `.venv/`; AGENTS.md layout and README mention the demo.
+**In progress / unfinished:** None. The dashboard first-run wizard still offers only the Express demo (could offer both later).
+**Checks:** ruff ✅ · format ✅ · mypy ✅ · pytest ✅ (1306 passed, 14 deselected) · integration (rule packs, both demos) ✅ · `opengrep test` python 30/30.
+**New deps / pinned tool versions:** None. Running the demo (optional) needs `pip install -r demo/vulnerable-flask/requirements.txt` in its own venv, done by the human.
+**Gotchas:** Opengrep constant propagation makes `"$SECRET"` match a variable holding a constant string, so secret rules fire at every use site; turn it off per rule when only the definition should be reported. Secret evidence is masked, so demo snippets for secret rules must be the text before the value (e.g. `JWT_SECRET = "`).
+**Next:** FX-100 (route map for Flask/Django/FastAPI, so `flawx routes` and the unauthenticated-route inventory work for Python), or FX-104 (osv-scanner binary not used).
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-105
+**Done:** Human asked to update the dashboard for Python and whether languages are auto-detected (they are: Opengrep picks rules per file extension; dependency checks look for manifests).
+- Dashboard: `_find_demo_app()` → `_find_demo_apps()` (list of `{folder, label, path}` from `DEMO_APPS`); the first-run wizard shows **Scan the Express demo (JavaScript)** and **Scan the Flask demo (Python)** plus a one-line note on language detection; the guide lists both demo paths, explains auto-detection, gives Flask run steps (port 5000) and says Python routes are not mapped yet; project page empty-routes text says the route map is Express/Next.js only; New scan "What runs" card says Opengrep covers JS/TS and Python by file type.
+- Coverage: `parsers/opengrep.py` adds `OpengrepParseResult.languages` (`count_languages()` from `paths.scanned` by extension, `language_summary()`); the Opengrep coverage note is now e.g. `opengrep 2.1.0: 9 files scanned (JavaScript/TypeScript 5, Python 4), 24 findings` (shown in the dashboard, HTML report coverage table and JSON).
+- Tests: parser language counting, guide (both demos, fallback names), wizard (two buttons, no buttons when no demo found, `_find_demo_apps` finds both).
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · format ✅ · mypy ✅ · pytest ✅ (1311 passed, 14 deselected) · integration (rule packs, both demos, Opengrep parser) ✅ · real quick scan of a mixed Flask + JS folder shows the language breakdown.
+**New deps / pinned tool versions:** None. Opengrep 2.1.0.
+**Gotchas:** The Opengrep note string changed (language part in brackets after "files scanned"); anything matching the old text exactly must allow the bracket.
+**Next:** FX-100 (Python route map) or FX-104 (osv-scanner binary not used).
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-100 (+ FX-105 browser check)
+**Done:**
+- FX-105 browser check: ran `flawx ui` on port 7879 with a temp `FLAWX_HOME`; wizard shows both demo buttons, **Scan the Flask demo (Python)** runs a quick scan (F, 38 findings), coverage row reads `opengrep 2.1.0: 4 files scanned (Python 4)…`. Shortened the wizard note; guide demo line no longer has nested brackets.
+- FX-100: new `src/flawx/checks/code/routes_python.py` (stdlib `ast`, never imports user code). Flask (`@x.route`, `@x.get/...`, `add_url_rule`, Blueprints with `url_prefix`, `register_blueprint(url_prefix=)` override, nested blueprints, `before_request` auth hooks), FastAPI (`@x.get/...`, `api_route`, `APIRouter(prefix=, dependencies=)`, `include_router(prefix=, dependencies=)`, `Depends`/`Security`/`Annotated` auth dependencies), Django (`path`/`re_path`/`url`, `include("mod.urls")`/`include(module)`, DRF `router.register` + `include(router.urls)`/`+= router.urls`, views resolved through imports, decorators, auth mixins, `permission_classes`, `login_required(view)` wrappers, `LoginRequiredMiddleware` and DRF `DEFAULT_PERMISSION_CLASSES` defaults; unresolved view → `auth=None`). Module resolution handles relative imports, `from pkg import module`, aliases and src/ layouts. Skips virtualenvs (`pyvenv.cfg`), `.venv`, `site-packages`, `config.code.exclude`; unparsable files are skipped.
+- `routes.route_map()` merges the Python routes (`framework` = `flask`/`fastapi`/`django`), so `flawx routes`, the dashboard Project routes tab, FX-AC-006 runtime check, access-control tests, URL↔code correlation and ZAP seeding (path only) all see Python routes.
+- Wording: CLI `routes` help, guide, project page empty text, README, USER_GUIDE, AGENT_USAGE, zap_seed docstring.
+- Tests: `tests/unit/test_routes_python.py` (13: converters, Flask app/blueprints/auth, nested blueprints, Flask demo = 19 routes, FastAPI routers/deps, router-level deps, Django includes/views/auth, DRF router + defaults + AllowAny, LoginRequiredMiddleware, venv/exclude/broken files, JS+Python merge). Real-world check: `flawx routes src` maps all 31 FastAPI routes of FlawX's own dashboard.
+**In progress / unfinished:** None. New todo: FX-106 (Python query/body param hints for ZAP seeds), FX-107 (`flawx fix` patches for Python).
+**Checks:** ruff ✅ · format ✅ · mypy ✅ · pytest ✅ (1324 passed, 14 deselected).
+**New deps / pinned tool versions:** None (stdlib `ast`).
+**Gotchas:** Route `line` is the route decorator line for Flask/FastAPI but the view's `def`/`class` line (in views.py) for Django, falling back to the `path()` line in urls.py when the view can't be resolved. In-handler auth detection (`BODY_AUTH`) is a regex over the handler source: it counts `return ..., 401`, `abort(401)`, `current_user()`, `compare_digest(` etc.
+**Next:** FX-104 (osv-scanner binary), FX-106 or FX-107.
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-106, FX-107
+**Done:**
+- FX-106: `routes_python.handler_params()` (AST) finds the query/JSON/form parameters a Flask, Django or FastAPI handler reads (`request.args/values/GET` → query; `request.form/POST/files` → form; `request.get_json()`, `await request.json()`, `json.loads(request.body)` and variables holding them → JSON; FastAPI simple-typed/`Query` params → query, `Body`/Pydantic models (same file) → JSON fields, `Form`/`File` → form; path params, `Depends`/`Security`/`Header`/`Cookie` and `request` skipped). `zap_seed._route_params()` uses it for Python routes; form-only handlers are seeded `application/x-www-form-urlencoded`. JS seeding unchanged. Flask demo: every parameter the handlers read shows up in the seeds.
+- FX-107: new `src/flawx/core/fix_python.py`, called from `fix.plan_fixes()` over `python_files()` (venvs skipped): `yaml-safe-load`, `tls-verify`, `debug-off` (`app.run(debug=True)`, `DEBUG = True` in settings*/INSTALLED_APPS modules → `DJANGO_DEBUG`, in config*.py → `FLASK_DEBUG`; adds `import os` after docstring/`__future__`), `cookie-flags` (`set_cookie()` + `SESSION_COOKIE_SECURE`/`_HTTPONLY`/`CSRF_COOKIE_SECURE`/`REMEMBER_COOKIE_*` False → True in settings/config), `dependency-bump` for `requirements*.txt` pins (`==`/`>=`/`~=`, extras and markers kept, CRLF kept, `--hash` files skipped with a note; highest version any CVE needs, major bumps flagged). Edits use AST positions (UTF-8 byte columns converted to str offsets). ADR-028 records the Python route map, seeds and fixers.
+- End-to-end on a temp copy of `demo/vulnerable-flask` (Opengrep 2.1.0 + Trivy 0.77.0): scan 101 findings → `flawx fix` (7 changes) → `git apply` clean → rescan 33 findings; FX-PY-036/041/046 gone, CVEs 67 → 4 (the 4 left are transitive certifi/idna without a fixed version).
+- Docs: ADR-028, USER_GUIDE, AGENT_USAGE, guide + project page fix text, zap_seed docstring.
+- Tests: `tests/unit/test_fix_python.py` (24), handler-param + seed tests in `test_routes_python.py` (4).
+**In progress / unfinished:** None. Python support (M8 FX-097..FX-100, FX-105..FX-107) is complete except reachability (JS-only). Still todo: FX-101..103 (PHP/Go/Java), FX-104 (osv-scanner binary version).
+**Checks:** ruff ✅ · format ✅ · mypy ✅ · pytest ✅ (1352 passed, 14 deselected) · integration (rule packs, both demos, opengrep parser) ✅.
+**New deps / pinned tool versions:** None (stdlib `ast`).
+**Gotchas:** `ast` column offsets are UTF-8 bytes; convert before slicing a `str` (`fix_python._Positions`). When several CVEs hit one pinned package, the bump goes to the highest version any of them needs (same as npm).
+**Next:** FX-104 (osv-scanner binary not used), then FX-101 (PHP) if more languages are wanted.
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-104
+**Done:**
+- Root cause: osv-scanner 2.x prints `osv-scanner version: 2.7.1` on its first line; `runners/base.parse_version()` only accepted a bare version or a `version:` prefix, so the version was `None` (`doctor` showed `?`, coverage said "unknown version"). The binary itself was resolved and used all along. The "needs Docker" skip seen while testing FX-097 came from that test run's temporary `FLAWX_HOME` (no managed tools), not from FlawX.
+- Fix: `_ENGINE_PREFIX` now also strips a leading tool name when the word `version` follows (`osv-scanner version: X`, `osv-scanner version X`). A bare `opengrep 2.1.0` still gives `None`, as before.
+- Verified: `flawx doctor` shows `osv | binary | 2.7.1`; `runners.osv.run(demo/vulnerable-flask)` → `osv-scanner 2.7.1: 46 findings`.
+- Tests: 3 new `parse_version` cases in `tests/unit/test_runner_base.py`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · format ✅ · mypy ✅ · pytest ✅ (1355 passed, 14 deselected).
+**New deps / pinned tool versions:** None. osv-scanner 2.7.1 (managed, `~/.flawx/tools/osv-2.7.1`).
+**Gotchas:** None.
+**Next:** FX-101 (PHP rule pack) if more languages are wanted.
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-108, FX-109, FX-110, FX-111
+**Done:**
+- FX-111 (input styles in rules): taint sources in FX-JS-002/005/006/007/008/010/012/022 gain Koa `ctx.query`/`ctx.params`/`ctx.request.*` and NestJS `@Query/@Body/@Param/@Params/@Headers/@Req` parameters; FX-PY-004/005/006/010/022 gain aiohttp `request.query/match_info/rel_url.query`, `await request.post()/json()/text()` (receiver named `request`/`req`) and Tornado `self.get_*argument(s)()`, `self.request.body/arguments` and `RequestHandler` method path args. New sinks: Fastify `reply.type("text/html").send()`, Koa `ctx.body = "<..."`, NestJS handlers returning built strings (FX-JS-022); aiohttp `FileResponse`, `HTTPFound`/`HTTPSeeOther`/... (incl. `location=`), Tornado `self.redirect()`, `self.write/finish()` (not dicts), aiohttp HTML `Response(text=..., content_type="text/html")`, `httpx.AsyncClient`/`aiohttp.ClientSession`/`requests.Session` clients and Tornado `AsyncHTTPClient().fetch()`. Test files for FX-JS-005/006/007/022 renamed `.js` → `.ts` (NestJS parameter decorators need TS).
+- FX-110 (settings rules, same check IDs): FX-JS-040 (@fastify/cors, NestJS `enableCors`/`NestFactory.create(.., {cors})`, @koa/cors without `origin` or reflecting it), FX-JS-036 (Fastify `setCookie`, Koa `ctx.cookies.set` with flags off), FX-JS-041 (Fastify/Koa/NestJS apps without helmet), FX-JS-043 (Fastify `reply.code().send(err)`, Koa `ctx.body = {error: err}`; the Koa `ctx.body` patterns never matched before because the rule-wide `$RES` filter required a `res`/`reply` variable — moved to their own branch), FX-JS-044 (NestJS `ValidationPipe` without `whitelist: true`), FX-PY-036 (Tornado `set_secure_cookie`/`set_signed_cookie`), FX-PY-040 (aiohttp-cors `"*"` with credentials, Tornado reflected Origin + credentials), FX-PY-041 (Tornado `debug=True`), FX-PY-043 (aiohttp/Tornado responses with `str(e)`, `serve_traceback=True`), FX-PY-045 (`xsrf_cookies=False`, empty `check_xsrf_cookie`).
+- FX-108 (JS route map): Fastify (options-object hooks, `fastify.route({...})`, `register(plugin, {prefix})` for local plugin files, `addHook` auth), Koa (`new Router({prefix})`, `router.prefix()`, named routes, `.routes()` mounts), NestJS (new `checks/code/routes_nest.py`: controllers, verbs, `@UseGuards`, `@Public`, `APP_GUARD`/`useGlobalGuards`, `setGlobalPrefix`; `ThrottlerGuard` is not auth). Global auth middleware before a mount now protects the mounted router (Express too). HTTP-client receivers (`http`, `httpService`, `got`, ...) are no longer read as routes. ZAP hints: `ctx.query.*`, NestJS `@Query("x")`/`@Body("x")` and fields read from `@Query() q` / `@Body() dto`.
+- FX-109 (Python route map): aiohttp (`RouteTableDef` decorators incl. `@routes.view`, `add_get/...`, `add_route`, `add_routes([...])`, `add_subapp` incl. factory calls, `middlewares=[...]`/`app.middlewares.append` auth) and Tornado (`Application([...])` incl. `return Application(...)`, `url()`, `add_handlers`, per-method routes, `@authenticated`, `prepare()` auth in project base classes, `StaticFileHandler` public). ZAP hints: aiohttp `request.query`, `await request.post()`; Tornado `get_query_argument` (query), `get_body_argument` (form), `get_argument` (query on GET, form on POST/PUT/PATCH), `json_decode(self.request.body)`.
+- ADR-029. Docs: README, AGENTS.md, CHECKS.md (A intro, A6 intro, 10 rows), PLAN.md, USER_GUIDE, AGENT_USAGE, guide + project page text, CLI `routes` help.
+- Tests: `tests/unit/test_routes_js_frameworks.py` (7) + 4 aiohttp/Tornado tests in `test_routes_python.py`, fixture projects in `tests/fixtures/routes/{js-frameworks,py-async}/`; new rule-test cases in 13 JS and 13 Python rule test files.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · format ✅ · mypy ✅ · pytest ✅ (1366 passed, 14 deselected) · integration (rule packs 40/40 JS + 30/30 Python, both demos, opengrep parser) ✅. Demo route counts unchanged (Express 5 / Flask 18 without auth).
+**New deps / pinned tool versions:** None. Opengrep 2.1.0.
+**Gotchas:** Opengrep TS patterns for parameter decorators must be class-scoped: `class $C { ... $M(..., @$DEC(...) $P, ...) { ... } }`. A rule-wide `metavariable-regex` on a metavariable that one `pattern-either` branch doesn't bind silently kills that branch. The Fastify/Koa framework label is chosen per file from its text (`fastify` anywhere → fastify; a koa/@koa/router import → koa).
+**Next:** FX-101 (PHP) if more languages are wanted; known route-map gaps listed in ADR-029.
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-112
+**Done:**
+- Fastify inline plugins: `register(async (i) => {...}, { prefix })` / `register(async function (i) {...}, ...)` create a scope (`_Scope` in `routes.py`); routes inside get the scope's prefix (nested scopes add up), and `addHook` auth now protects only the scope it is added in plus its children. Before, an `addHook` inside any inline plugin marked every route in the file as protected (wrong). File plugins registered inside a scope inherit its prefix and hooks.
+- NestJS (`routes_nest.py` rewritten around a text-level decorator reader, `_stack`): multi-line decorators; `RouterModule.register([{ path, module, children }])` + `@Module({ controllers })` prefixes; URI versioning (`enableVersioning` with `VersioningType.URI` or no type, `prefix`, `defaultVersion`; controller `version`, method `@Version()`) → `/<globalPrefix>/v<version>/...`; custom decorators built with `applyDecorators(UseGuards(...))` count as their guards, and `SetMetadata(<...public...>, true)` decorators (arrow or inside `applyDecorators`) count as public. `decorators_end()` is reused by ZAP seeding, so multi-line decorators no longer break parameter hints.
+- ADR-029 update note; `routes.py` docstring.
+- Tests: 3 new in `test_routes_js_frameworks.py`; fixtures `tests/fixtures/routes/{nest-advanced,fastify-inline}/`.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · format ✅ · mypy ✅ · pytest ✅ (1369 passed, 14 deselected) · integration (rule packs, both demos, opengrep parser) ✅. Demo route counts unchanged (Express 5 / Flask 18 without auth).
+**New deps / pinned tool versions:** None.
+**Gotchas:** Header/media-type NestJS versioning doesn't change paths, so it is ignored on purpose. Custom guard decorators are matched by name project-wide (two different decorators with the same name in one project would be merged).
+**Next:** FX-101 (PHP rule pack) if more languages are wanted.
+
+## 2026-12-15 · Claude (Opus 5.5) · Task(s): FX-108..FX-112 end-to-end test + fixes
+**Done:**
+- End-to-end test (throwaway project outside the repo: Fastify, Koa, NestJS, aiohttp and Tornado apps, 36 planted issues, 8 safe look-alikes; real `flawx scan -p standard` with Opengrep 2.1.0, Gitleaks 8.30.1, Trivy 0.77.0, osv-scanner 2.7.1): first run 33/36, after fixes **36/36 caught, 0 safe lines flagged, 0 unexpected findings**; fake cookie secret not in the HTML report.
+- Fixes found by the test:
+  - FX-JS-041: the Fastify "helmet registered" exception matched any `register(...)` (e.g. `@fastify/cors`), hiding the missing helmet. Now only `require/import("...helmet...")` or identifiers `helmet`/`fastifyHelmet`/`Helmet` count. Regression cases added.
+  - Tornado rules (FX-PY-004/005/006/010/022 sources and sinks) required the handler class to extend `RequestHandler` directly; now any `*Handler` base counts (apps usually have their own `BaseHandler`). Regression cases added.
+  - Route map: routers declared in the same file as the app are now linked to their mount (`app.use("/api", router)` adds the prefix and mount middleware; Koa `app.use(jwt()); app.use(router.routes())` protects the router's routes). `authMw(...).unless({ path: [...] })` exclusions (strings and regex literals) are honoured. Test added.
+- Dashboard check (temp `FLAWX_HOME`, port 7879): the Project page Routes tab lists all 32 routes of the five frameworks with files, lines and auth middleware. Server stopped, temp data deleted.
+**In progress / unfinished:** None.
+**Checks:** ruff ✅ · format ✅ · mypy ✅ · pytest ✅ (1370 passed, 14 deselected) · integration (rule packs 40/40 + 30/30, both demos, opengrep parser) ✅. Demo route counts unchanged (Express 5 / Flask 18 without auth).
+**New deps / pinned tool versions:** None.
+**Gotchas:** Opengrep `pattern-not-inside` can't take metavariable filters, so "is X registered" exceptions must name the module/identifier explicitly.
+**Next:** FX-101 (PHP rule pack) if more languages are wanted.

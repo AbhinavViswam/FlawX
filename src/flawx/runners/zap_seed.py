@@ -7,8 +7,12 @@ endpoints from three local sources and writes a `--hook` script (`/zap/wrk/zap-h
 
 1. `url.har` (recorded browser traffic, keeping query strings and POST bodies)
 2. `url.openapi` (OpenAPI 3.x / Swagger 2.0 operations)
-3. The static Express/Next.js code route map (`checks/code/routes.py`), extracting `req.query.*`,
-   `req.body.*` and `searchParams.get(...)` hints from each route handler.
+3. The static code route map (`checks/code/routes.py`: Express, Fastify, Koa, NestJS,
+   Next.js, Flask, FastAPI, Django, aiohttp, Tornado), extracting `req.query.*`, `req.body.*`,
+   `ctx.query.*`, `searchParams.get(...)` and NestJS `@Query()`/`@Body()` hints from JS/TS
+   handlers, and `request.args/form/get_json()`, `request.GET/POST`, aiohttp `request.query` /
+   `await request.post()`, Tornado `self.get_*argument()` and FastAPI parameters from Python
+   handlers (FX-106, FX-108, FX-109; form fields are sent form-encoded).
 
 Safety (ADR-006): `include_unsafe=False` (baseline) emits only safe methods (GET/HEAD/OPTIONS).
 `POST`/`PUT`/`PATCH`/`DELETE` seeds are emitted only when `include_unsafe=True` (gated active scan).
@@ -27,6 +31,8 @@ from urllib.parse import urlencode, urlsplit
 from flawx.access.idor import SAFE_HAR_METHODS, load_har_requests
 from flawx.access.openapi import load_spec, openapi_requests
 from flawx.checks.code.routes import Route, route_map
+from flawx.checks.code.routes_nest import decorators_end
+from flawx.checks.code.routes_python import handler_params
 from flawx.checks.web.routes import concrete_path
 from flawx.config import Config
 
@@ -40,15 +46,19 @@ _SAFE_METHODS = SAFE_HAR_METHODS
 _BODY_METHODS = frozenset({"POST", "PUT", "PATCH"})
 _UNSAFE_METHODS = _BODY_METHODS | frozenset({"DELETE"})
 
-_QUERY_DOT = re.compile(r"\breq(?:uest)?\.query\.([A-Za-z_]\w*)")
-_QUERY_BRACKET = re.compile(r"""\breq(?:uest)?\.query\[\s*(['"])([A-Za-z0-9_-]+)\1\s*\]""")
-_QUERY_DESTRUCT = re.compile(r"\{([^{}]{1,200})\}\s*=\s*req(?:uest)?\.query\b")
+# `req.query`, `request.query` (Fastify), `ctx.query` / `ctx.request.query` (Koa)
+_QUERY_DOT = re.compile(r"\b(?:req(?:uest)?|ctx)\.query\.([A-Za-z_]\w*)")
+_QUERY_BRACKET = re.compile(r"""\b(?:req(?:uest)?|ctx)\.query\[\s*(['"])([A-Za-z0-9_-]+)\1\s*\]""")
+_QUERY_DESTRUCT = re.compile(r"\{([^{}]{1,200})\}\s*=\s*(?:req(?:uest)?|ctx)\.query\b")
 _SEARCH_PARAM_GET = re.compile(r"""\bsearchParams\.get\(\s*(['"])([A-Za-z0-9_-]+)\1\s*\)""")
 
 _BODY_DOT = re.compile(r"\breq(?:uest)?\.body\.([A-Za-z_]\w*)")
 _BODY_BRACKET = re.compile(r"""\breq(?:uest)?\.body\[\s*(['"])([A-Za-z0-9_-]+)\1\s*\]""")
 _BODY_DESTRUCT = re.compile(r"\{([^{}]{1,200})\}\s*=\s*req(?:uest)?\.body\b")
 
+# NestJS: `@Query("page") page`, `@Query() q` (then `q.term`), same for `@Body`.
+_NEST_NAMED = re.compile(r"""@(Query|Body)\(\s*(['"])([A-Za-z0-9_-]+)\2\s*\)""")
+_NEST_WHOLE = re.compile(r"@(Query|Body)\(\s*\)\s*([A-Za-z_]\w*)")
 _IDENT_NAME = re.compile(r"^[A-Za-z_]\w*$")
 _DESTRUCT_KEY = re.compile(r"^\s*([A-Za-z_]\w*)")
 
@@ -159,12 +169,22 @@ def _handler_snippet(text: str, route: Route) -> str:
         if brace == -1:
             return text[offset : offset + 1500]
         return _balanced_span(text, brace, "{", "}")
+    if route.framework == "nestjs":  # decorators + signature + method body
+        at = text.find("@", offset)
+        cursor = decorators_end(text, at) if at != -1 else offset  # skip the decorator stack
+        paren = text.find("(", cursor)  # the method's parameter list
+        if paren == -1:
+            return text[offset : offset + 1500]
+        signature = _balanced_span(text, paren, "(", ")")
+        brace = text.find("{", paren + len(signature))
+        body = _balanced_span(text, brace, "{", "}") if brace != -1 else ""
+        return text[offset:paren] + signature + body
     # Express: the route registration call contains its inline handler(s).
     paren = text.find("(", offset)
     if paren == -1:
         return text[offset : offset + 1500]
     span = _balanced_span(text, paren, "(", ")")
-    if "req" in span or "request" in span:
+    if "req" in span or "request" in span or "ctx" in span:
         return span
     # Check if the last argument is a local function defined in the same file.
     tail = span.rsplit(",", 1)[-1].strip(") \t\r\n")
@@ -197,7 +217,31 @@ def _extract_params(snippet: str) -> tuple[list[str], list[str]]:
             km = _DESTRUCT_KEY.match(part)
             if km:
                 body.append(km.group(1))
+    for m in _NEST_NAMED.finditer(snippet):
+        (query if m.group(1) == "Query" else body).append(m.group(3))
+    for m in _NEST_WHOLE.finditer(snippet):  # fields read from the whole query/body object
+        fields = re.findall(rf"\b{re.escape(m.group(2))}\.([A-Za-z_]\w*)", snippet)
+        (query if m.group(1) == "Query" else body).extend(fields)
     return list(dict.fromkeys(query)), list(dict.fromkeys(body))
+
+
+_PYTHON_FRAMEWORKS = frozenset({"flask", "fastapi", "django", "aiohttp", "tornado"})
+_JSON = "application/json"
+_FORM = "application/x-www-form-urlencoded"
+
+
+def _route_params(text: str, route: Route) -> tuple[list[str], str | None, str]:
+    """(query param names, request body or None, body content type) for one route."""
+    if route.framework in _PYTHON_FRAMEWORKS:
+        found = handler_params(text, route.line, route.framework, route.path)
+        query = found.query
+        if found.form_body and not found.json_body:
+            return query, urlencode([(p, "1") for p in found.form_body]), _FORM
+        body_params = [*found.json_body, *found.form_body]
+    else:
+        query, body_params = _extract_params(_handler_snippet(text, route))
+    body = json.dumps(dict.fromkeys(body_params, "1")) if body_params else None
+    return query, body, _JSON
 
 
 def route_seeds(
@@ -206,7 +250,7 @@ def route_seeds(
     *,
     include_unsafe: bool = False,
 ) -> list[ZapSeed]:
-    """Build ZAP seeds from Express/Next.js routes under `code_roots`."""
+    """Build ZAP seeds from the code routes under `code_roots`."""
     file_cache: dict[Path, str] = {}
     seeds: list[ZapSeed] = []
     for root in code_roots:
@@ -220,8 +264,7 @@ def route_seeds(
                     file_cache[file_path] = file_path.read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     file_cache[file_path] = ""
-            snippet = _handler_snippet(file_cache[file_path], route)
-            query_params, body_params = _extract_params(snippet)
+            query_params, body, content_type = _route_params(file_cache[file_path], route)
             full_path = (
                 f"{base_path}?{urlencode([(p, '1') for p in query_params])}"
                 if query_params
@@ -229,27 +272,19 @@ def route_seeds(
             )
             if route.method == "ANY":
                 seeds.append(ZapSeed("GET", full_path))
-                if include_unsafe and body_params:
-                    seeds.append(
-                        ZapSeed(
-                            "POST",
-                            full_path,
-                            body=json.dumps(dict.fromkeys(body_params, "1")),
-                            content_type="application/json",
-                        )
-                    )
+                if include_unsafe and body is not None:
+                    seeds.append(ZapSeed("POST", full_path, body=body, content_type=content_type))
                 continue
             if route.method in _SAFE_METHODS:
                 seeds.append(ZapSeed(route.method, full_path))
             elif include_unsafe and route.method in _UNSAFE_METHODS:
                 if route.method in _BODY_METHODS:
-                    body = json.dumps(dict.fromkeys(body_params, "1")) if body_params else "{}"
                     seeds.append(
                         ZapSeed(
                             route.method,
                             full_path,
-                            body=body,
-                            content_type="application/json",
+                            body=body if body is not None else "{}",
+                            content_type=content_type,
                         )
                     )
                 else:

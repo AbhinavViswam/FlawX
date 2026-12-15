@@ -1,0 +1,25 @@
+rules:
+  - id: fx-py-020-jinja-autoescape-disabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A Jinja2 environment is created with HTML autoescaping turned off (the Jinja2 default).
+      Any user data rendered in its templates can inject scripts (cross-site scripting).
+    pattern-either:
+      - pattern: jinja2.Environment(..., autoescape=False, ...)
+      - patterns:
+          - pattern: jinja2.Environment(...)
+          - pattern-not: jinja2.Environment(..., autoescape=$A, ...)
+    metadata:
+      flawx-check-id: FX-PY-020
+      flawx-profile: S
+      flawx-category: xss
+      flawx-severity: high
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Create the environment with `autoescape=jinja2.select_autoescape(["html", "htm", "xml"])`
+        (or `autoescape=True`). Flask's own `render_template` already autoescapes `.html` files.
+      references:
+        - https://jinja.palletsprojects.com/en/stable/api/#autoescaping

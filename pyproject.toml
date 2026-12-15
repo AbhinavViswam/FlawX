@@ -55,6 +55,8 @@ packages = ["src/flawx"]
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
+# Opengrep rule tests and the Python demo are deliberately vulnerable sample code, not FlawX code.
+extend-exclude = ["rules/opengrep/tests", "demo/vulnerable-flask"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]

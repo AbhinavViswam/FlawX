@@ -76,3 +76,39 @@ app.post("/upload", (req, res) => {
   out.write(req.body.data);
   res.sendStatus(204);
 });
+
+// --- Fastify, Koa and NestJS input styles (FX-111) ---
+fastify.get("/fastify-hello", async (request, reply) => {
+  // ruleid: fx-js-022-reflected-xss
+  reply.type("text/html").send("<h1>Hello " + request.query.name + "</h1>");
+});
+
+fastify.get("/fastify-plain", async (request, reply) => {
+  // ok: fx-js-022-reflected-xss
+  reply.type("text/plain").send("Hello " + request.query.name);
+});
+
+router.get("/koa-hello", async (ctx) => {
+  // ruleid: fx-js-022-reflected-xss
+  ctx.body = `<h1>Hello ${ctx.query.name}</h1>`;
+});
+
+router.get("/koa-json", async (ctx) => {
+  // ok: fx-js-022-reflected-xss
+  ctx.body = { name: ctx.query.name };
+});
+
+@Controller("greet")
+export class GreetController {
+  @Get()
+  hello(@Query("name") name: string) {
+    // ruleid: fx-js-022-reflected-xss
+    return "<h1>Hello " + name + "</h1>";
+  }
+
+  @Get("json")
+  json(@Query("name") name: string) {
+    // ok: fx-js-022-reflected-xss
+    return { greeting: name };
+  }
+}

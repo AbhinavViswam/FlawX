@@ -15,6 +15,17 @@ rules:
           - pattern: request.body
           - pattern: request.query
           - pattern: request.params
+          - pattern: ctx.request.query
+          - pattern: ctx.request.body
+          - pattern: ctx.query
+          - pattern: ctx.params
+          - patterns:
+              - pattern-inside: |
+                  class $NESTC { ... $NESTM(..., @$NESTDEC(...) $NESTP, ...) { ... } }
+              - metavariable-regex:
+                  metavariable: $NESTDEC
+                  regex: ^(Query|Body|Param|Params|Headers|Req|Request)$
+              - pattern: $NESTP
     pattern-sanitizers:
       - pattern-either:
           - pattern: escape(...)
@@ -69,6 +80,33 @@ rules:
               ...
           - pattern-not-inside: '$RES.type("=~/json|plain|^te?xt$|csv/").$M(...)'
           - pattern-not-inside: '$RES.set("=~/(?i)content-type/", "=~/json|plain|csv/").$M(...)'
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-either:
+              - pattern: $R.type("=~/html/").send($X)
+              - pattern: $R.code($C).type("=~/html/").send($X)
+              - pattern: $R.type("=~/html/").code($C).send($X)
+              - pattern: $R.header("=~/(?i)content-type/", "=~/html/").send($X)
+          - metavariable-regex:
+              metavariable: $R
+              regex: ^(reply|res|response)$
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: ctx.body = $X
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^\s*["'`]\s*<
+          - focus-metavariable: $X
+      - patterns:
+          - pattern-inside: |
+              class $NC { ... @$NV(...) $NM(...) { ... } }
+          - metavariable-regex:
+              metavariable: $NV
+              regex: ^(Get|Post|Put|Patch|Delete|All)$
+          - pattern: return $X;
+          - metavariable-regex:
+              metavariable: $X
+              regex: ^\s*(["'`]|[\w.$]+\s*\+\s*["'`])
           - focus-metavariable: $X
     metadata:
       flawx-check-id: FX-JS-022

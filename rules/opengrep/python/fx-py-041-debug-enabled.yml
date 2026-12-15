@@ -1,0 +1,30 @@
+rules:
+  - id: fx-py-041-debug-enabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Debug mode is switched on in code. The Flask/Werkzeug debugger lets anyone who reaches an
+      error page run Python code, and Django/FastAPI debug pages leak settings, paths and source.
+    pattern-either:
+      - pattern: $APP.run(..., debug=True, ...)
+      - pattern: DEBUG = True
+      - pattern: $APP.debug = True
+      - pattern: $APP.config["DEBUG"] = True
+      - pattern: fastapi.FastAPI(..., debug=True, ...)
+      - pattern: starlette.applications.Starlette(..., debug=True, ...)
+      - pattern: tornado.web.Application(..., debug=True, ...)
+    metadata:
+      flawx-check-id: FX-PY-041
+      flawx-profile: Q
+      flawx-category: config
+      flawx-severity: high
+      cwe: ["CWE-489: Active Debug Code"]
+      owasp: ["A05:2021 - Security Misconfiguration"]
+      confidence: MEDIUM
+      remediation: >-
+        Read the setting from the environment and default to off:
+        `DEBUG = os.environ.get("DJANGO_DEBUG") == "1"`, `app.run(debug=False)` (or run under
+        gunicorn/uvicorn without `--reload`/debug flags in production).
+      references:
+        - https://flask.palletsprojects.com/en/stable/debugging/#the-built-in-debugger
+        - https://docs.djangoproject.com/en/stable/ref/settings/#debug

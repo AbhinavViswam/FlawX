@@ -60,7 +60,7 @@
     </table>
     {% endcall %}
     {% else %}
-      <p class="empty">{% if unauthenticated %}No unauthenticated routes matched.{% else %}No Express/Next.js routes found in this project.{% endif %}</p>
+      <p class="empty">{% if unauthenticated %}No unauthenticated routes matched.{% else %}No routes found in this project. The route map covers Express, Fastify, Koa, NestJS, Next.js, Flask, FastAPI, Django, aiohttp and Tornado.{% endif %}</p>
     {% endif %}
   {% endcall %}
 
@@ -164,7 +164,7 @@
         <p class="empty">Nothing to fix mechanically.</p>
       {% endif %}
     {% else %}
-      <p class="muted">Click <strong>Generate fix patch</strong> to preview safe mechanical fixes (Helmet, cookie flags, direct dependency bumps) without modifying files (ADR-021).</p>
+      <p class="muted">Click <strong>Generate fix patch</strong> to preview safe mechanical fixes (Helmet and cookie flags for Express; <code>yaml.safe_load</code>, <code>verify=False</code> removal, env-driven debug and cookie flags for Python; direct dependency bumps in package.json and requirements.txt) without modifying files (ADR-021).</p>
     {% endif %}
   {% endcall %}
 {% endcall %}

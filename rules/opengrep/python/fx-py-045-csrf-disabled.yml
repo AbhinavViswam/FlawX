@@ -1,0 +1,38 @@
+rules:
+  - id: fx-py-045-csrf-disabled
+    languages: [python]
+    severity: WARNING
+    message: >-
+      CSRF protection is switched off for a view or the whole app. If the app uses cookie
+      sessions, another website can submit forms as the logged-in user (cross-site request
+      forgery).
+    pattern-either:
+      - pattern-regex: (?m)^[ \t]*@(csrf\.)?csrf_exempt\b
+      - pattern-regex: (?m)^[ \t]*@csrf\.exempt\b
+      - pattern: WTF_CSRF_ENABLED = False
+      - pattern: $APP.config["WTF_CSRF_ENABLED"] = False
+      - pattern: tornado.web.Application(..., xsrf_cookies=False, ...)
+      - pattern: |
+          def check_xsrf_cookie(self):
+            pass
+      - pattern: |
+          def check_xsrf_cookie(self):
+            return
+      - pattern: |
+          def check_xsrf_cookie(self):
+            return None
+    metadata:
+      flawx-check-id: FX-PY-045
+      flawx-profile: S
+      flawx-category: session
+      flawx-severity: medium
+      cwe: ["CWE-352: Cross-Site Request Forgery (CSRF)"]
+      owasp: ["A01:2021 - Broken Access Control"]
+      confidence: LOW
+      remediation: >-
+        Keep CSRF protection on for views that use cookie sessions. Exempt only endpoints that
+        authenticate every request another way (e.g. a signed webhook or a bearer token), and
+        verify that signature in the view.
+      references:
+        - https://docs.djangoproject.com/en/stable/ref/csrf/
+        - https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html

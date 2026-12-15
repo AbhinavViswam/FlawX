@@ -13,6 +13,18 @@ rules:
       - patterns:
           - pattern: $RES.cookie($NAME, $VALUE, {...})
           - pattern-not: '$RES.cookie($NAME, $VALUE, {..., secure: true, ...})'
+      # Fastify (@fastify/cookie): no flags are set by default.
+      - pattern: $REPLY.setCookie($NAME, $VALUE)
+      - patterns:
+          - pattern: $REPLY.setCookie($NAME, $VALUE, {...})
+          - pattern-not: '$REPLY.setCookie($NAME, $VALUE, {..., httpOnly: true, ...})'
+      - patterns:
+          - pattern: $REPLY.setCookie($NAME, $VALUE, {...})
+          - pattern-not: '$REPLY.setCookie($NAME, $VALUE, {..., secure: true, ...})'
+          - pattern-not: '$REPLY.setCookie($NAME, $VALUE, {..., secure: "auto", ...})'
+      # Koa: httpOnly is on by default, so only flags switched off explicitly are reported.
+      - pattern: '$CTX.cookies.set($NAME, $VALUE, {..., httpOnly: false, ...})'
+      - pattern: '$CTX.cookies.set($NAME, $VALUE, {..., secure: false, ...})'
     metadata:
       flawx-check-id: FX-JS-036
       flawx-profile: Q

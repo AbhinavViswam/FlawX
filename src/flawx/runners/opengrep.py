@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 
 from flawx.models import CoverageStatus, Profile
-from flawx.parsers.opengrep import parse
+from flawx.parsers.opengrep import language_summary, parse
 from flawx.runners.base import TOOLS, ToolMode, ToolResolver, UnitResult, run_command
 
 logger = logging.getLogger(__name__)
@@ -182,10 +182,9 @@ def run(
             errors.append(f"opengrep stderr: {stderr.splitlines()[-1]}")
 
     version = parsed.version or "unknown version"
-    note = (
-        f"opengrep {version}: {parsed.files_scanned} files scanned, {len(parsed.findings)} findings"
-        + profile_note
-    )
+    languages = language_summary(parsed.languages)
+    scanned = f"{parsed.files_scanned} files scanned" + (f" ({languages})" if languages else "")
+    note = f"opengrep {version}: {scanned}, {len(parsed.findings)} findings" + profile_note
     if parsed.version and parsed.version != TESTED_VERSION:
         note += f" (tested with {TESTED_VERSION})"
     return UnitResult(

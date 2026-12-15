@@ -73,16 +73,18 @@
 
     <div class="kpi-card">
       <div class="kpi-label">2 · Try it</div>
-      {% if demo_app_path %}
-        <p>Run a safe <strong>quick</strong> scan on the bundled vulnerable demo app, or enter any project folder above.</p>
+      {% if demo_apps %}
+        <p>Run a safe <strong>quick</strong> scan on a bundled vulnerable demo app, or enter any project folder above. Languages are detected automatically.</p>
         <div class="form-actions">
+          {% for demo in demo_apps %}
           <form class="inline-form" method="post" action="/scans/new">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="origin_form" value="quick">
-            <input type="hidden" name="path" value="{{ demo_app_path }}">
+            <input type="hidden" name="path" value="{{ demo.path }}">
             <input type="hidden" name="profile" value="quick">
-            {{ ui.button("Scan the demo app", type="submit", size="sm") }}
+            {{ ui.button("Scan the " ~ demo.label, kind="primary" if loop.first else "secondary", type="submit", size="sm") }}
           </form>
+          {% endfor %}
           <a class="button secondary sm" href="#scan-path">Scan a folder</a>
         </div>
       {% else %}

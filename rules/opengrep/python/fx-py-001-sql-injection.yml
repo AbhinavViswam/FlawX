@@ -1,0 +1,42 @@
+rules:
+  - id: fx-py-001-sql-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      An SQL query is built with string formatting (f-string, `%`, `+` or `.format()`) and run.
+      If any part comes from user input, an attacker can change the query (SQL injection).
+    mode: taint
+    pattern-sources:
+      - by-side-effect: false
+        pattern-either:
+          - pattern: f"...{$X}..."
+          - pattern: '"..." % $X'
+          - pattern: '"..." + $X'
+          - pattern: '$X + "..."'
+          - pattern: '"...".format(...)'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $C.execute($Q, ...)
+              - pattern: $C.executemany($Q, ...)
+              - pattern: $M.objects.raw($Q, ...)
+              - pattern: django.db.models.expressions.RawSQL($Q, ...)
+              - pattern: sqlalchemy.text($Q, ...)
+              - pattern: pandas.read_sql($Q, ...)
+              - pattern: pandas.read_sql_query($Q, ...)
+          - focus-metavariable: $Q
+    metadata:
+      flawx-check-id: FX-PY-001
+      flawx-profile: Q
+      flawx-category: injection
+      flawx-severity: high
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      owasp: ["A03:2021 - Injection"]
+      confidence: MEDIUM
+      remediation: >-
+        Use parameters instead of formatting: `cursor.execute("SELECT * FROM users WHERE id = %s", (user_id,))`,
+        `Model.objects.raw("... WHERE id = %s", [user_id])`, `text("... WHERE id = :id")` with
+        bound values, or the ORM query API. Never put user input into the SQL string itself.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html
+        - https://docs.djangoproject.com/en/stable/topics/security/#sql-injection-protection

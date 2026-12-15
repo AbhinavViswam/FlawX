@@ -55,7 +55,8 @@ These are what make FlawX more than a wrapper. Ranked by value ÷ effort.
    either an OpenAPI spec or a recorded HAR. FlawX replays A's requests with B's session and with no
    session, then flags responses that still succeed and return A's data. This is the main class of bug
    scanners normally miss.
-2. **Route map and unauthenticated route inventory.** Parse Express and Next.js routes from code, show
+2. **Route map and unauthenticated route inventory.** Parse Express and Next.js routes (later also
+   Fastify, Koa, NestJS, Flask, FastAPI, Django, aiohttp and Tornado) from code, show
    which have auth middleware, and use the list as the URL scan's starting points.
 3. **Code↔runtime correlation.** Link a DAST finding at `/api/users` to the handler file and line, and
    raise confidence when both the code and runtime scans agree.
@@ -84,6 +85,8 @@ These are what make FlawX more than a wrapper. Ranked by value ÷ effort.
 | **M4 CI & distribution (v0.4)** | Baseline/diff, Markdown PR summary, GitHub Action, Docker image, pre-commit |
 | **M5 Deep & access control (v0.5)** | ZAP active, sqlmap, route map, IDOR/BOLA tester, JWT tests, correlation |
 | **M6 Extras** | AI explain/fix, auto-fix, badge, reachability, osv supply chain, watch mode |
+| **M7 Complete UI** | Full local dashboard (see UI_PLAN.md) |
+| **M8 More languages** | Python rule pack + PyPI hygiene (done), Python demo and route map, then PHP, Go, Java (ADR-027) |
 
 ## 9. Risks and mitigations
 | Risk | Mitigation |

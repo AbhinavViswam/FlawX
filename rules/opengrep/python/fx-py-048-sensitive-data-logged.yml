@@ -1,0 +1,41 @@
+rules:
+  - id: fx-py-048-sensitive-data-logged
+    languages: [python]
+    severity: INFO
+    message: >-
+      A password, token or secret is written to the logs (or printed). Logs are kept for a long
+      time and read by many people and tools, so the secret leaks.
+    patterns:
+      - pattern-either:
+          - pattern: print(..., $ARG, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern: logging.$L(..., $ARG, ...)
+                  - pattern: $LOG.$L(..., $ARG, ...)
+              - metavariable-regex:
+                  metavariable: $L
+                  regex: ^(debug|info|warning|warn|error|exception|critical|log)$
+      - metavariable-pattern:
+          metavariable: $ARG
+          patterns:
+            - pattern-either:
+                - pattern: $NAME
+                - pattern: $O.$NAME
+                - pattern: f"...{$NAME}..."
+                - pattern: f"...{$O.$NAME}..."
+            - metavariable-regex:
+                metavariable: $NAME
+                regex: (?i)^(password|passwd|pwd|secret|client_secret|token|access_token|refresh_token|id_token|api_key|apikey|authorization|auth_header|private_key)$
+    metadata:
+      flawx-check-id: FX-PY-048
+      flawx-profile: S
+      flawx-category: info-disclosure
+      flawx-severity: low
+      cwe: ["CWE-532: Insertion of Sensitive Information into Log File"]
+      owasp: ["A09:2021 - Security Logging and Monitoring Failures"]
+      confidence: LOW
+      remediation: >-
+        Don't log secrets. Log a user ID or the last 4 characters instead, and add a logging
+        filter that masks `password`, `token` and `Authorization` values.
+      references:
+        - https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude

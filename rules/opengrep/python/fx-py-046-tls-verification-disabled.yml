@@ -1,0 +1,32 @@
+rules:
+  - id: fx-py-046-tls-verification-disabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is turned off. Anyone on the network path can intercept and
+      change the traffic (man-in-the-middle), including credentials and API keys.
+    pattern-either:
+      - pattern: requests.$M(..., verify=False, ...)
+      - pattern: httpx.$M(..., verify=False, ...)
+      - pattern: $SESSION.verify = False
+      - pattern: ssl._create_unverified_context(...)
+      - pattern: $CTX.check_hostname = False
+      - pattern: $CTX.verify_mode = ssl.CERT_NONE
+      - pattern: ssl.wrap_socket(..., cert_reqs=ssl.CERT_NONE, ...)
+      - pattern: aiohttp.TCPConnector(..., ssl=False, ...)
+      - pattern: aiohttp.TCPConnector(..., verify_ssl=False, ...)
+      - pattern: urllib3.PoolManager(..., cert_reqs="CERT_NONE", ...)
+    metadata:
+      flawx-check-id: FX-PY-046
+      flawx-profile: Q
+      flawx-category: tls
+      flawx-severity: high
+      cwe: ["CWE-295: Improper Certificate Validation"]
+      owasp: ["A07:2021 - Identification and Authentication Failures"]
+      confidence: HIGH
+      remediation: >-
+        Remove `verify=False` / `CERT_NONE`. For internal services with a private CA, pass the CA
+        bundle instead: `requests.get(url, verify="/path/to/ca.pem")` or
+        `ssl.create_default_context(cafile=...)`.
+      references:
+        - https://requests.readthedocs.io/en/latest/user/advanced/#ssl-cert-verification

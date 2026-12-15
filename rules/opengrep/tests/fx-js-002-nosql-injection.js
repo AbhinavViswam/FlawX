@@ -55,3 +55,9 @@ async function okUpdateValue(req, res) {
   await User.updateOne({ _id: res.locals.userId }, { $set: { bio: req.body.bio } });
   res.sendStatus(204);
 }
+
+// --- Koa input style (FX-111) ---
+router.post("/koa-login", async (ctx) => {
+  // ruleid: fx-js-002-nosql-injection
+  ctx.body = await User.findOne({ username: ctx.request.body.username, password: ctx.request.body.password });
+});

@@ -92,3 +92,37 @@ app.get("/result", (req, res) => {
   // ok: fx-js-043-error-details-sent-to-client
   res.status(404).send(error);
 });
+
+// --- Fastify and Koa (FX-110) ---
+fastify.get("/fastify-items", async (request, reply) => {
+  try {
+    return await db.items();
+  } catch (err) {
+    // ruleid: fx-js-043-error-details-sent-to-client
+    reply.code(500).send({ error: err });
+  }
+});
+
+fastify.setErrorHandler((error, request, reply) => {
+  // ruleid: fx-js-043-error-details-sent-to-client
+  reply.code(500).send({ message: "failed", stack: error.stack });
+});
+
+router.get("/koa-items", async (ctx) => {
+  try {
+    ctx.body = await db.items();
+  } catch (err) {
+    ctx.status = 500;
+    // ruleid: fx-js-043-error-details-sent-to-client
+    ctx.body = { error: err };
+  }
+});
+
+router.get("/koa-safe", async (ctx) => {
+  try {
+    ctx.body = await db.items();
+  } catch (err) {
+    // ok: fx-js-043-error-details-sent-to-client
+    ctx.body = { error: "Something went wrong" };
+  }
+});

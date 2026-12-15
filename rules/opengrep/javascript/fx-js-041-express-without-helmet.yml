@@ -3,30 +3,71 @@ rules:
     languages: [javascript, typescript]
     severity: INFO
     message: >-
-      This Express app is created without the helmet middleware in the same file, so common
+      This Express, Fastify, Koa or NestJS app is created without the helmet middleware (`helmet`, `@fastify/helmet`, `koa-helmet`) in the same file, so common
       security headers (Content-Security-Policy, X-Content-Type-Options, frame protection, HSTS)
       are probably not set. This is a file-level heuristic: ignore it if headers are set elsewhere.
-    patterns:
-      - pattern-either:
-          - pattern: $APP = express()
-          - pattern: $APP = require("express")()
-      - pattern-not-inside: |
-          $APP = express();
-          ...
-          $APP.use(..., <... helmet ...>, ...);
-      - pattern-not-inside: |
-          $APP = require("express")();
-          ...
-          $APP.use(..., <... helmet ...>, ...);
-      # helmet called anywhere after the app is created (e.g. collected in a middleware array).
-      - pattern-not-inside: |
-          $APP = express();
-          ...
-          <... helmet(...) ...>;
-      - pattern-not-inside: |
-          $APP = require("express")();
-          ...
-          <... helmet(...) ...>;
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $APP = express()
+              - pattern: $APP = require("express")()
+          - pattern-not-inside: |
+              $APP = express();
+              ...
+              $APP.use(..., <... helmet ...>, ...);
+          - pattern-not-inside: |
+              $APP = require("express")();
+              ...
+              $APP.use(..., <... helmet ...>, ...);
+          # helmet called anywhere after the app is created (e.g. collected in a middleware array).
+          - pattern-not-inside: |
+              $APP = express();
+              ...
+              <... helmet(...) ...>;
+          - pattern-not-inside: |
+              $APP = require("express")();
+              ...
+              <... helmet(...) ...>;
+      # Fastify: @fastify/helmet registered as a plugin.
+      - patterns:
+          - pattern-either:
+              - pattern: $APP = fastify(...)
+              - pattern: $APP = Fastify(...)
+              - pattern: $APP = require("fastify")(...)
+          - pattern-not-inside: |
+              $APP = $F(...);
+              ...
+              $APP.register(require("=~/helmet/"), ...);
+          - pattern-not-inside: |
+              $APP = $F(...);
+              ...
+              $APP.register(import("=~/helmet/"), ...);
+          - pattern-not-inside: |
+              $APP = $F(...);
+              ...
+              $APP.register(helmet, ...);
+          - pattern-not-inside: |
+              $APP = $F(...);
+              ...
+              $APP.register(fastifyHelmet, ...);
+          - pattern-not-inside: |
+              $APP = $F(...);
+              ...
+              $APP.register(Helmet, ...);
+      # Koa (koa-helmet) and NestJS (helmet via app.use).
+      - patterns:
+          - pattern-either:
+              - pattern: $APP = new Koa(...)
+              - pattern: $APP = await NestFactory.create(...)
+              - pattern: $APP = await NestFactory.create<$T>(...)
+          - pattern-not-inside: |
+              $APP = $X;
+              ...
+              $APP.use(..., <... helmet ...>, ...);
+          - pattern-not-inside: |
+              $APP = $X;
+              ...
+              <... helmet(...) ...>;
     metadata:
       flawx-check-id: FX-JS-041
       flawx-profile: S

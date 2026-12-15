@@ -20,6 +20,10 @@ flawx-results*.json
 
 # Demo app
 demo/**/node_modules/
+# Created when the Python demo runs (FX-099).
+demo/vulnerable-flask/shop.db
+demo/vulnerable-flask/uploads/
+demo/vulnerable-flask/.venv/
 
 # Env / secrets
 .env
